@@ -1,0 +1,87 @@
+package org.springframework.samples.petclinic.api;
+
+import mockwebserver3.MockResponse;
+import mockwebserver3.MockWebServer;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.reactive.server.WebTestClient;
+
+import java.io.IOException;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+@ActiveProfiles("test")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@AutoConfigureWebTestClient
+class GatewayRetryAndCircuitBreakerTest {
+
+    private static MockWebServer mockServer;
+
+    @Autowired
+    private WebTestClient webTestClient;
+
+    @BeforeAll
+    static void startServer() throws IOException {
+        mockServer = new MockWebServer();
+        mockServer.start();
+    }
+
+    @AfterAll
+    static void stopServer() throws IOException {
+        mockServer.close();
+    }
+
+    @DynamicPropertySource
+    static void overrideRoutes(DynamicPropertyRegistry registry) {
+        String baseUrl = mockServer.url("/").toString();
+        registry.add("spring.cloud.gateway.server.webflux.routes[0].id", () -> "customers-test");
+        registry.add("spring.cloud.gateway.server.webflux.routes[0].uri", () -> baseUrl);
+        registry.add("spring.cloud.gateway.server.webflux.routes[0].predicates[0]", () -> "Path=/api/customer/**");
+        registry.add("spring.cloud.gateway.server.webflux.routes[0].filters[0]", () -> "StripPrefix=2");
+
+        registry.add("spring.cloud.gateway.server.webflux.routes[1].id", () -> "unreachable-test");
+        registry.add("spring.cloud.gateway.server.webflux.routes[1].uri", () -> "http://127.0.0.1:1");
+        registry.add("spring.cloud.gateway.server.webflux.routes[1].predicates[0]", () -> "Path=/api/vet/**");
+        registry.add("spring.cloud.gateway.server.webflux.routes[1].filters[0]", () -> "StripPrefix=2");
+    }
+
+    @Test
+    void retriesPostRequestOnServiceUnavailable() {
+        int initialCount = mockServer.getRequestCount();
+        mockServer.enqueue(new MockResponse.Builder().code(HttpStatus.SERVICE_UNAVAILABLE.value()).build());
+        mockServer.enqueue(new MockResponse.Builder()
+            .code(HttpStatus.OK.value())
+            .addHeader("Content-Type", MediaType.APPLICATION_JSON_VALUE)
+            .body("{\"id\":1}")
+            .build());
+
+        webTestClient.post()
+            .uri("/api/customer/owners")
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue("{\"firstName\":\"Jane\"}")
+            .exchange()
+            .expectStatus().isOk()
+            .expectBody().jsonPath("$.id").isEqualTo(1);
+
+        assertEquals(2, mockServer.getRequestCount() - initialCount);
+    }
+
+    @Test
+    void forwardsToFallbackWhenDownstreamIsUnreachable() {
+        webTestClient.get()
+            .uri("/api/vet/vets")
+            .exchange()
+            .expectStatus().isEqualTo(HttpStatus.SERVICE_UNAVAILABLE)
+            .expectBody(String.class)
+            .isEqualTo("The requested service is currently unavailable. Please try again later.");
+    }
+}
