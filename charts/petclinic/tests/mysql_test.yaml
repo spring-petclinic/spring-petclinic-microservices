@@ -1,0 +1,77 @@
+suite: mysql
+templates:
+  - templates/services-deployment.yaml
+  - templates/mysql-svc.yaml
+  - templates/mysql-statefulset.yaml
+  - templates/mysql-secret.yaml
+set:
+  mysql.enabled: true
+  mysql.existingSecret: db
+tests:
+  - it: is not used by default
+    set:
+      mysql.enabled: false
+    asserts:
+      - hasDocuments: { count: 0 }
+        template: templates/mysql-svc.yaml
+      - hasDocuments: { count: 0 }
+        template: templates/mysql-statefulset.yaml
+      - hasDocuments: { count: 0 }
+        template: templates/mysql-secret.yaml
+  - it: is deployed, and only used by the services with a database
+    asserts:
+      - hasDocuments: { count: 1 }
+        template: templates/mysql-svc.yaml
+      - hasDocuments: { count: 1 }
+        template: templates/mysql-statefulset.yaml
+      - contains: { path: "spec.template.spec.containers[0].env", content: { name: SPRING_PROFILES_ACTIVE, value: "docker,mysql" } }
+        template: templates/services-deployment.yaml
+        documentSelector: { path: metadata.name, value: vets-service }
+      - contains: { path: "spec.template.spec.containers[0].env", content: { name: SPRING_PROFILES_ACTIVE, value: docker } }
+        template: templates/services-deployment.yaml
+        documentSelector: { path: metadata.name, value: api-gateway }
+  - it: makes visits-service wait for the tables of customers-service
+    template: templates/services-deployment.yaml
+    documentSelector: { path: metadata.name, value: visits-service }
+    asserts:
+      - equal: { path: "spec.template.spec.initContainers[2].name", value: wait-for-customers-service }
+  - it: uses an existing server
+    set:
+      mysql.host: db.example.com
+    asserts:
+      - hasDocuments: { count: 0 }
+        template: templates/mysql-svc.yaml
+      - hasDocuments: { count: 0 }
+        template: templates/mysql-statefulset.yaml
+      - contains: { path: "spec.template.spec.containers[0].env", content: { name: SPRING_DATASOURCE_URL, value: "jdbc:mysql://db.example.com:3306/petclinic?allowPublicKeyRetrieval=true&useSSL=false" } }
+        template: templates/services-deployment.yaml
+        documentSelector: { path: metadata.name, value: vets-service }
+  - it: requires a password
+    template: templates/mysql-secret.yaml
+    set:
+      mysql.existingSecret: ""
+    asserts:
+      - failedTemplate: { errorMessage: mysql.password or mysql.existingSecret is required }
+  - it: waits for MySQL in an init container, then fails fast
+    template: templates/services-deployment.yaml
+    set:
+      mysql: { enabled: true, password: p, rootPassword: r }
+    documentSelector: { path: metadata.name, value: vets-service }
+    asserts:
+      - equal: { path: "spec.template.spec.initContainers[2].name", value: wait-for-mysql }
+      - matchRegex: { path: "spec.template.spec.initContainers[2].command[2]", pattern: "http://mysql:3306;" }
+      - notContains: { path: "spec.template.spec.containers[0].env", content: { name: SPRING_DATASOURCE_HIKARI_INITIALIZATION_FAIL_TIMEOUT, value: "180000" } }
+  - it: waits for an external MySQL on its host and port
+    template: templates/services-deployment.yaml
+    set:
+      mysql: { enabled: true, host: db.example.com, port: 3307, password: p }
+    documentSelector: { path: metadata.name, value: customers-service }
+    asserts:
+      - matchRegex: { path: "spec.template.spec.initContainers[2].command[2]", pattern: "http://db.example.com:3307;" }
+  - it: does not wait for MySQL without it, nor in the services without database
+    template: templates/services-deployment.yaml
+    set:
+      mysql: { enabled: true, password: p, rootPassword: r }
+    documentSelector: { path: metadata.name, value: api-gateway }
+    asserts:
+      - lengthEqual: { path: spec.template.spec.initContainers, count: 2 }

@@ -1,0 +1,70 @@
+suite: combinations of values
+templates:
+  - templates/validate.yaml
+  - templates/genai-secret.yaml
+  - templates/tests/smoke-pod.yaml
+tests:
+  - it: accepts the defaults
+    template: templates/validate.yaml
+    asserts:
+      - notFailedTemplate: {}
+  - it: refuses a release without any service
+    template: templates/validate.yaml
+    set:
+      defaults.enabled: false
+    asserts:
+      - failedTemplate: { errorPattern: "no service is enabled" }
+  - it: accepts the services enabled one by one over disabled defaults
+    template: templates/validate.yaml
+    set:
+      defaults.enabled: false
+      services.vetsService.enabled: true
+    asserts:
+      - notFailedTemplate: {}
+  - it: refuses an Ingress without api-gateway
+    template: templates/validate.yaml
+    set:
+      ingress.enabled: true
+      services.apiGateway.enabled: false
+    asserts:
+      - failedTemplate: { errorPattern: "ingress.enabled requires services.apiGateway.enabled" }
+  - it: refuses Grafana without Prometheus
+    template: templates/validate.yaml
+    set:
+      grafana.enabled: true
+    asserts:
+      - failedTemplate: { errorPattern: "grafana.enabled requires prometheus.enabled" }
+  - it: accepts Grafana with Prometheus
+    template: templates/validate.yaml
+    set:
+      grafana.enabled: true
+      prometheus.enabled: true
+    asserts:
+      - notFailedTemplate: {}
+  - it: does not store the OpenAI key while genai-service is disabled
+    template: templates/genai-secret.yaml
+    set:
+      genai.openaiApiKey: k
+    asserts:
+      - hasDocuments: { count: 0 }
+  - it: has no smoke test without api-gateway
+    template: templates/tests/smoke-pod.yaml
+    set:
+      services.apiGateway.enabled: false
+    asserts:
+      - hasDocuments: { count: 0 }
+  - it: only tests the enabled services
+    template: templates/tests/smoke-pod.yaml
+    set:
+      services.vetsService.enabled: false
+    asserts:
+      - notMatchRegex: { path: "spec.containers[0].command[2]", pattern: "/api/vet/" }
+      - matchRegex: { path: "spec.containers[0].command[2]", pattern: "/api/customer/owners" }
+  - it: tests the chatbot of genai-service through the gateway
+    template: templates/tests/smoke-pod.yaml
+    set:
+      services.genaiService.enabled: true
+      genai.openaiApiKey: k
+    asserts:
+      - matchRegex: { path: "spec.containers[0].command[2]", pattern: "/api/genai/chatclient" }
+      - matchRegex: { path: "spec.containers[0].command[2]", pattern: "/api/genai/actuator/env" }
