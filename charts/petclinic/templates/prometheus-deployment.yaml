@@ -1,0 +1,65 @@
+{{- if .Values.prometheus.enabled }}
+{{- $ctx := dict "root" . "name" "prometheus-server" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prometheus-server
+  labels:
+    {{- include "petclinic.labels" $ctx | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "petclinic.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "petclinic.labels" $ctx | nindent 8 }}
+      annotations:
+        # Restarts the pod when the configuration changes
+        checksum/config: {{ tpl (.Files.Get "files/prometheus/prometheus.yml") . | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.podSecurityContext }}
+      securityContext:
+        runAsNonRoot: true
+        # The user of the image, whose name is not enough for runAsNonRoot
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      {{- end }}
+      containers:
+        - name: prometheus
+          image: {{ .Values.prometheus.image | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          ports:
+            - name: http
+              containerPort: 9090
+          readinessProbe:
+            httpGet:
+              path: /-/ready
+              port: http
+          resources:
+            {{- toYaml .Values.prometheus.resources | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/prometheus
+            - name: data
+              mountPath: /prometheus
+      volumes:
+        - name: config
+          configMap:
+            name: prometheus-server
+        - name: data
+          emptyDir: {}
+{{- end }}

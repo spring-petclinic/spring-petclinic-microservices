@@ -1,0 +1,17 @@
+{{- if include "petclinic.mysql.deployed" . }}
+{{- $ctx := dict "root" . "name" "mysql" }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql
+  labels:
+    {{- include "petclinic.labels" $ctx | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    {{- include "petclinic.selectorLabels" $ctx | nindent 4 }}
+  ports:
+    - name: mysql
+      port: {{ .Values.mysql.port }}
+      targetPort: mysql
+{{- end }}

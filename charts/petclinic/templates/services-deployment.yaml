@@ -1,0 +1,251 @@
+{{- range $key := include "petclinic.keys" . | fromYamlArray }}
+{{- /* The values use camelCase, the resources the names of docker-compose.yml */}}
+{{- $name := kebabcase $key }}
+{{- $ctx := dict "root" $ "name" $name }}
+{{- $service := include "petclinic.service" (dict "root" $ "key" $key) | fromYaml }}
+{{- if $service.enabled }}
+{{- $image := printf "%s/%s%s:%s" $.Values.image.registry $.Values.image.repositoryPrefix $name $.Values.image.tag }}
+{{- $mysql := and $.Values.mysql.enabled $service.database }}
+{{- /* docker sets the addresses of config-server and discovery-server */}}
+{{- $profiles := "docker" }}
+{{- if $mysql }}
+{{- $profiles = printf "%s,mysql" $profiles }}
+{{- end }}
+{{- $waitFor := $service.waitFor }}
+{{- /* The table of the visits has a foreign key to the one of the pets. */}}
+{{- if and $mysql (eq $key "visitsService") }}
+{{- $waitFor = append $waitFor "customersService" }}
+{{- end }}
+{{- include "petclinic.validate" (dict "root" $ "key" $key "service" $service "waitFor" $waitFor) }}
+{{- /* Seconds a stopped pod keeps serving before Spring stops: see the preStop hook. The
+gateway, reached through its Service, is dropped by the ingress controller within seconds.
+The others are reached through Eureka, whose caches and the ones of the load balancer of
+its clients keep a stopped pod up to 95 seconds. The singletons are not drained. */}}
+{{- $drain := ternary 30 100 (eq $key "apiGateway") }}
+{{- if $service.singleton }}
+{{- $drain = 0 }}
+{{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "petclinic.labels" $ctx | nindent 4 }}
+spec:
+  replicas: {{ $service.replicas }}
+  selector:
+    matchLabels:
+      {{- include "petclinic.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "petclinic.labels" $ctx | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      # Their variables could be taken for Spring properties
+      enableServiceLinks: false
+      {{- with $.Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if $drain }}
+      # The drain, then the 30 seconds of the graceful shutdown of Spring
+      terminationGracePeriodSeconds: {{ add $drain 40 }}
+      {{- end }}
+      {{- with $.Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if or $waitFor $mysql }}
+      initContainers:
+        {{- range $waitFor }}
+        - name: wait-for-{{ kebabcase . }}
+          image: {{ $image | quote }}
+          {{- with $.Values.image.pullPolicy }}
+          imagePullPolicy: {{ . | quote }}
+          {{- end }}
+          command:
+            - sh
+            - -c
+            - until curl -s -m 5 -o /dev/null http://{{ kebabcase . }}:{{ include "petclinic.port" (dict "root" $ "key" .) }}; do echo waiting for {{ kebabcase . }}; sleep 2; done
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+        {{- end }}
+        {{- if $mysql }}
+        {{- $address := printf "%s:%v" (default "mysql" $.Values.mysql.host) $.Values.mysql.port }}
+        # Until the port of MySQL accepts connections: closed while MySQL initializes its
+        # volume. curl does not speak MySQL, but only fails to connect with the codes 6
+        # (unknown host), 7 (refused) and 28 (timeout). The service can then fail fast, with
+        # the error of MySQL in its logs, e.g. a wrong password.
+        - name: wait-for-mysql
+          image: {{ $image | quote }}
+          {{- with $.Values.image.pullPolicy }}
+          imagePullPolicy: {{ . | quote }}
+          {{- end }}
+          command:
+            - sh
+            - -c
+            - until curl -s -m 5 -o /dev/null http://{{ $address }}; rc=$?; [ $rc -ne 6 ] && [ $rc -ne 7 ] && [ $rc -ne 28 ]; do echo waiting for {{ $address }}; sleep 2; done
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+        {{- end }}
+      {{- end }}
+      containers:
+        - name: {{ $name }}
+          image: {{ $image | quote }}
+          {{- with $.Values.image.pullPolicy }}
+          imagePullPolicy: {{ . | quote }}
+          {{- end }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          env:
+            - name: SPRING_PROFILES_ACTIVE
+              value: {{ $profiles | quote }}
+            - name: JAVA_TOOL_OPTIONS
+              value: {{ $service.javaOptions | quote }}
+            {{- if $service.actuator }}
+            - name: MANAGEMENT_SERVER_PORT
+              value: {{ $.Values.managementPort | quote }}
+            {{- end }}
+            {{- if not $.Values.zipkin.enabled }}
+            # The docker profile of the configuration repository sends the traces to
+            # tracing-server: without it, they are not exported.
+            - name: MANAGEMENT_TRACING_EXPORT_ENABLED
+              value: "false"
+            {{- end }}
+            {{- if eq $key "configServer" }}
+            # Fetches the repository at most once a minute, instead of at each request,
+            # such as the ones of its readiness probe
+            - name: SPRING_CLOUD_CONFIG_SERVER_GIT_REFRESH_RATE
+              value: "60"
+            {{- with $.Values.configRepository.uri }}
+            - name: SPRING_CLOUD_CONFIG_SERVER_GIT_URI
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with $.Values.configRepository.label }}
+            - name: SPRING_CLOUD_CONFIG_SERVER_GIT_DEFAULT_LABEL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- end }}
+            {{- if $mysql }}
+            - name: SPRING_DATASOURCE_URL
+              value: {{ printf "jdbc:mysql://%s:%v/petclinic?%s" (default "mysql" $.Values.mysql.host) $.Values.mysql.port $.Values.mysql.jdbcParameters | quote }}
+            - name: SPRING_DATASOURCE_USERNAME
+              value: {{ $.Values.mysql.username | quote }}
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "petclinic.mysql.secretName" $ | quote }}
+                  key: password
+            {{- end }}
+            {{- if eq $key "genaiService" }}
+            - name: OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "petclinic.genai.secretName" $ | quote }}
+                  key: OPENAI_API_KEY
+            # Reactive, but with Tomcat (webmvc) besides Netty: on a separate management
+            # port, both would create its server and the service would not start.
+            - name: SPRING_AUTOCONFIGURE_EXCLUDE
+              value: org.springframework.boot.tomcat.autoconfigure.actuate.web.server.TomcatReactiveManagementContextAutoConfiguration
+            {{- end }}
+            {{- with $service.env }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: {{ $service.port }}
+            {{- if $service.actuator }}
+            - name: management
+              containerPort: {{ $.Values.managementPort }}
+            {{- end }}
+          # 5 minutes to start
+          startupProbe:
+            {{- if $service.actuator }}
+            httpGet:
+              path: /actuator/health/readiness
+              port: management
+            {{- else }}
+            tcpSocket:
+              port: http
+            {{- end }}
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 60
+          readinessProbe:
+            {{- if eq $key "configServer" }}
+            # Answers 200 only when the configuration repository can be read, unlike its
+            # port: the others wait for it. The first request clones the repository, longer
+            # than a fetch.
+            httpGet:
+              path: /application/default
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 10
+            {{- else }}
+            {{- if $service.actuator }}
+            httpGet:
+              path: /actuator/health/readiness
+              port: management
+            {{- else }}
+            tcpSocket:
+              port: http
+            {{- end }}
+            periodSeconds: 5
+            timeoutSeconds: 3
+            {{- end }}
+          livenessProbe:
+            {{- if $service.actuator }}
+            httpGet:
+              path: /actuator/health/liveness
+              port: management
+            {{- else }}
+            tcpSocket:
+              port: http
+            {{- end }}
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          {{- if $drain }}
+          # Leaves Eureka, then keeps serving the requests sent by the gateway until it knows.
+          # On SIGTERM, Spring unregisters the pod and finishes the requests in progress. The
+          # sleep also runs when the actuators do not answer, curl failing.
+          lifecycle:
+            preStop:
+              exec:
+                command:
+                  - sh
+                  - -c
+                  {{- if $service.actuator }}
+                  - >-
+                    curl -s -m 5 -o /dev/null -X POST -H 'Content-Type: application/json'
+                    -d '{"status":"OUT_OF_SERVICE"}'
+                    http://localhost:{{ $.Values.managementPort }}/actuator/serviceregistry;
+                    sleep {{ $drain }}
+                  {{- else }}
+                  - sleep {{ $drain }}
+                  {{- end }}
+          {{- end }}
+          resources:
+            {{- toYaml $service.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+{{- end }}
+{{- end }}

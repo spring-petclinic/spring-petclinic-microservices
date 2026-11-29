@@ -1,0 +1,22 @@
+# Same jobs as docker/prometheus/prometheus.yml in PetClinic, on the management port.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+# Each job resolves the headless Service of the service, whose name gives the IP of each
+# ready pod: every pod is scraped, without any right on the API of Kubernetes. The search
+# domains of the pod complete the name, whatever the domain of the cluster.
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ['localhost:9090']
+{{- range list "apiGateway" "customersService" "visitsService" "vetsService" }}
+{{- if (include "petclinic.service" (dict "root" $ "key" .) | fromYaml).enabled }}
+  - job_name: {{ kebabcase . }}
+    metrics_path: /actuator/prometheus
+    dns_sd_configs:
+      - names: ['{{ kebabcase . }}-metrics.{{ $.Release.Namespace }}.svc']
+        type: A
+        port: {{ $.Values.managementPort }}
+{{- end }}
+{{- end }}

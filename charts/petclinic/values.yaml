@@ -1,0 +1,186 @@
+# Each parameter is documented by the comment above it, which begins with the name of the
+# parameter: "# <name> -- <description>". The table of README.md is generated from them.
+
+image:
+  # image.registry -- Registry that hosts the PetClinic images.
+  registry: docker.io
+  # image.repositoryPrefix -- Prefix of the image names, followed by the name of the service.
+  repositoryPrefix: springcommunity/spring-petclinic-
+  # image.tag -- Tag of the PetClinic images, common to all the services: `latest`, like
+  # docker-compose.yml, or a release such as `4.1.2` to pin it. The chart requires Spring
+  # Boot 4, i.e. 4.0.0 or later.
+  tag: latest
+  # image.pullPolicy -- Pull policy of the PetClinic images. When empty, the one of
+  # Kubernetes: `Always` for `latest`, `IfNotPresent` for the other tags.
+  pullPolicy: ""
+
+# imagePullSecrets -- Secrets used to pull the images, e.g. `[{name: my-registry}]`.
+imagePullSecrets: []
+
+# podSecurityContext -- Security context of the PetClinic pods. Set it to `null` to remove it
+# from every pod, including the optional components, and let the platform choose the user.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
+
+# managementPort -- Port of the actuators. It differs from the ports of the services: the
+# gateway would otherwise expose them (environment, heap dump...) to its users. It is only
+# in the headless Services `<name>-metrics`, scraped by Prometheus, never opened outside the
+# cluster.
+managementPort: 8090
+
+configRepository:
+  # configRepository.uri -- Git repository read by config-server. Defaults to the one set in
+  # its image (spring-petclinic-microservices-config, on GitHub).
+  uri: ""
+  # configRepository.label -- Branch, tag or commit of the repository. Defaults to `main`.
+  label: ""
+
+# defaults -- Settings of every service. Each of them can be overridden in `services.<name>`.
+defaults:
+  # defaults.enabled -- Whether the service is deployed.
+  enabled: true
+  # defaults.replicas -- Number of pods. config-server, discovery-server and admin-server
+  # always run one pod, and so do customers, visits and vets without MySQL: each pod would
+  # have its own HSQLDB database.
+  replicas: 1
+  # defaults.javaOptions -- Options of the JVM, in `JAVA_TOOL_OPTIONS`. The heap takes half
+  # of the memory limit: the other half holds the threads, the classes and the buffers.
+  javaOptions: -XX:MaxRAMPercentage=50
+  # defaults.resources -- Resources of the container. The memory limit sizes the heap of the
+  # JVM: without it, the JVM would size it from the memory of the node. The 512M of
+  # docker-compose.yml are not enough under load. The request equals the limit, so that the
+  # nodes are not overcommitted. No CPU limit: the JVM takes more while it starts.
+  resources:
+    requests:
+      cpu: 100m
+      memory: 768Mi
+    limits:
+      memory: 768Mi
+  # defaults.env -- Extra environment variables of the container (list of EnvVar).
+  env: []
+
+# services -- The services of docker-compose.yml, in camelCase: `vetsService` deploys
+# vets-service. Their ports and dependencies are set by the images: they are not values.
+services:
+  configServer: {}
+  discoveryServer: {}
+  customersService: {}
+  visitsService: {}
+  vetsService: {}
+  genaiService:
+    # Requires an OpenAI key, see `genai`
+    enabled: false
+  apiGateway: {}
+  adminServer: {}
+
+genai:
+  # genai.openaiApiKey -- OpenAI key of genai-service, stored in a Secret.
+  openaiApiKey: ""
+  # genai.existingSecret -- Existing Secret with the key `OPENAI_API_KEY`, used instead of
+  # `genai.openaiApiKey`.
+  existingSecret: ""
+
+mysql:
+  # mysql.enabled -- Whether MySQL is used. Otherwise, each pod has its own HSQLDB database,
+  # in memory.
+  enabled: false
+  # mysql.host -- Host of an existing server. When empty, the chart deploys MySQL (one pod).
+  host: ""
+  # mysql.port -- Port of the MySQL server.
+  port: 3306
+  # mysql.username -- User of the services. It must have all the privileges on the
+  # `petclinic` database, whose name is set in the images.
+  username: petclinic
+  # mysql.jdbcParameters -- Parameters of the JDBC URL.
+  jdbcParameters: allowPublicKeyRetrieval=true&useSSL=false
+  # mysql.password -- Password of the user, stored in a Secret.
+  password: ""
+  # mysql.rootPassword -- Password of root, only for the MySQL deployed by the chart.
+  rootPassword: ""
+  # mysql.existingSecret -- Existing Secret with the keys `password` and, for the MySQL
+  # deployed by the chart, `root-password`. Used instead of the two passwords.
+  existingSecret: ""
+  # mysql.image -- Image of the MySQL deployed by the chart.
+  image: docker.io/library/mysql:8.4
+  # mysql.resources -- Resources of the MySQL deployed by the chart.
+  resources:
+    requests:
+      cpu: 500m
+      memory: 768Mi
+    limits:
+      memory: 768Mi
+  persistence:
+    # mysql.persistence.size -- Size of the volume. It is kept when the chart is uninstalled.
+    size: 2Gi
+    # mysql.persistence.storageClassName -- Storage class of the volume. Defaults to the one
+    # of the cluster.
+    storageClassName: ""
+
+zipkin:
+  # zipkin.enabled -- Whether Zipkin (tracing-server) is deployed. Otherwise, tracing is
+  # disabled.
+  enabled: false
+  # zipkin.image -- Image of Zipkin.
+  image: docker.io/openzipkin/zipkin:3.6.1
+  # zipkin.javaOptions -- Options of the JVM, in `JAVA_OPTS`. They replace those of the
+  # image, whose heap of 160m is filled by the traces in a few minutes under load.
+  javaOptions: -XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError
+  # zipkin.maxSpans -- Number of spans kept in memory. The oldest traces are dropped beyond
+  # it. Raise it with the memory limit.
+  maxSpans: 100000
+  # zipkin.resources -- Resources of Zipkin.
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      memory: 512Mi
+
+prometheus:
+  # prometheus.enabled -- Whether Prometheus (prometheus-server) is deployed, without
+  # persistence.
+  enabled: false
+  # prometheus.image -- Image of Prometheus.
+  image: docker.io/prom/prometheus:v3.1.0
+  # prometheus.resources -- Resources of Prometheus.
+  resources:
+    requests:
+      cpu: 50m
+      memory: 256Mi
+    limits:
+      memory: 256Mi
+
+grafana:
+  # grafana.enabled -- Whether Grafana (grafana-server) is deployed, with the PetClinic
+  # dashboard. As in PetClinic, everybody is administrator without login: do not expose it.
+  enabled: false
+  # grafana.image -- Image of Grafana.
+  image: docker.io/grafana/grafana:11.4.0
+  # grafana.resources -- Resources of Grafana.
+  resources:
+    requests:
+      cpu: 50m
+      memory: 256Mi
+    limits:
+      memory: 256Mi
+
+ingress:
+  # ingress.enabled -- Whether the application (the api-gateway service) is exposed by an
+  # Ingress.
+  enabled: false
+  # ingress.className -- Class of the Ingress. Defaults to the one of the cluster.
+  className: ""
+  # ingress.annotations -- Annotations of the Ingress.
+  annotations: {}
+  # ingress.host -- Host name of the application.
+  host: petclinic.local
+  # ingress.tlsSecretName -- Secret of the TLS certificate. HTTP only when empty.
+  tlsSecretName: ""
+
+test:
+  # test.image -- Image used by `helm test`.
+  image: docker.io/curlimages/curl:8.17.0
