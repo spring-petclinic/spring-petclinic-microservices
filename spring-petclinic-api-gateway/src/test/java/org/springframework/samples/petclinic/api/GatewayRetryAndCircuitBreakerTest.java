@@ -99,6 +99,41 @@ class GatewayRetryAndCircuitBreakerTest {
     }
 
     @Test
+    void doesNotRetryPostBeyondConfiguredLimit() throws InterruptedException {
+        int initialCount = mockServer.getRequestCount();
+        mockServer.enqueue(new MockResponse.Builder().code(HttpStatus.SERVICE_UNAVAILABLE.value()).build());
+        mockServer.enqueue(new MockResponse.Builder().code(HttpStatus.SERVICE_UNAVAILABLE.value()).build());
+
+        webTestClient.post()
+            .uri("/api/customer/owners")
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue("{\"firstName\":\"Jane\"}")
+            .exchange()
+            .expectStatus().isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+
+        assertEquals(2, mockServer.getRequestCount() - initialCount);
+        assertNotNull(mockServer.takeRequest(1, TimeUnit.SECONDS));
+        assertNotNull(mockServer.takeRequest(1, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void doesNotRetryGetRequestOnServiceUnavailable() throws InterruptedException {
+        int initialCount = mockServer.getRequestCount();
+        mockServer.enqueue(new MockResponse.Builder().code(HttpStatus.SERVICE_UNAVAILABLE.value()).build());
+
+        webTestClient.get()
+            .uri("/api/customer/owners")
+            .exchange()
+            .expectStatus().isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+
+        assertEquals(1, mockServer.getRequestCount() - initialCount);
+        RecordedRequest request = mockServer.takeRequest(1, TimeUnit.SECONDS);
+        assertNotNull(request);
+        assertEquals("GET", request.getMethod());
+        assertEquals("/owners", request.getPath());
+    }
+
+    @Test
     void forwardsToFallbackWhenDownstreamIsUnreachable() {
         webTestClient.get()
             .uri("/api/vet/vets")
