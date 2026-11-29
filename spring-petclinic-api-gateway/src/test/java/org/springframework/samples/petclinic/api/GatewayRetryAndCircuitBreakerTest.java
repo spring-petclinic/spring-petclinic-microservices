@@ -40,7 +40,9 @@ class GatewayRetryAndCircuitBreakerTest {
 
     @AfterAll
     static void stopServer() throws IOException {
-        mockServer.close();
+        if (mockServer != null) {
+            mockServer.close();
+        }
     }
 
     @DynamicPropertySource
