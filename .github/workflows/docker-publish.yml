@@ -1,8 +1,8 @@
 # Builds the multi-architecture (linux/amd64 + linux/arm64) Docker images of every
 # microservice and pushes them to Docker Hub (https://hub.docker.com/u/springcommunity).
 #
-# Triggered when a GitHub release (e.g. v4.1.2) is published. Each image is tagged with
-# the project version (e.g. 4.1.2) and with "latest" (except for pre-releases).
+# Triggered when a GitHub release (tag v<version>) is published. Each image is tagged with
+# the project version (<version>) and with "latest" (except for pre-releases).
 # It can also be started manually on an existing tag (re-publication).
 #
 # Required repository (or organization) secrets:

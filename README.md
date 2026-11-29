@@ -229,15 +229,15 @@ All those three REST controllers `OwnerResource`, `PetResource` and `VisitResour
 Docker images for `linux/amd64` and `linux/arm64` platforms are published into DockerHub 
 in the [springcommunity](https://hub.docker.com/u/springcommunity) organization.
 They are automatically built and pushed by the [Publish Docker images](.github/workflows/docker-publish.yml) GitHub workflow
-each time a GitHub release is published. Each image is tagged with the release version (e.g. `4.1.2`) and `latest`.
+each time a GitHub release is published. Each image is tagged with the release version (`<version>`) and `latest`.
 You can pull an image:
 ```bash
-docker pull springcommunity/spring-petclinic-config-server:4.1.2
+docker pull springcommunity/spring-petclinic-config-server:latest
 ```
 You may prefer to build then push images to your own Docker registry.
 
 To tag the images built locally with a specific version, set the `docker.image.tag` property (default: `latest`), 
-for example `-Ddocker.image.tag=4.1.2`.
+for example `-Ddocker.image.tag=<version>`.
 
 ### Choose your Docker registry
 
