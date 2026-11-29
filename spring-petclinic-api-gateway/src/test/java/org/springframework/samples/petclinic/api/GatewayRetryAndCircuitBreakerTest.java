@@ -2,6 +2,7 @@ package org.springframework.samples.petclinic.api;
 
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
+import mockwebserver3.RecordedRequest;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -17,8 +18,10 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 
 import java.io.IOException;
 import java.net.ServerSocket;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 @ActiveProfiles("test")
 @SpringBootTest(
@@ -65,7 +68,7 @@ class GatewayRetryAndCircuitBreakerTest {
     }
 
     @Test
-    void retriesPostRequestOnServiceUnavailable() {
+    void retriesPostRequestOnServiceUnavailable() throws InterruptedException {
         int initialCount = mockServer.getRequestCount();
         mockServer.enqueue(new MockResponse.Builder().code(HttpStatus.SERVICE_UNAVAILABLE.value()).build());
         mockServer.enqueue(new MockResponse.Builder()
@@ -83,6 +86,16 @@ class GatewayRetryAndCircuitBreakerTest {
             .expectBody().jsonPath("$.id").isEqualTo(1);
 
         assertEquals(2, mockServer.getRequestCount() - initialCount);
+        RecordedRequest first = mockServer.takeRequest(1, TimeUnit.SECONDS);
+        RecordedRequest second = mockServer.takeRequest(1, TimeUnit.SECONDS);
+        assertNotNull(first);
+        assertNotNull(second);
+        assertEquals("POST", first.getMethod());
+        assertEquals("/owners", first.getPath());
+        assertEquals("{\"firstName\":\"Jane\"}", first.getBody().readUtf8());
+        assertEquals("POST", second.getMethod());
+        assertEquals("/owners", second.getPath());
+        assertEquals("{\"firstName\":\"Jane\"}", second.getBody().readUtf8());
     }
 
     @Test
