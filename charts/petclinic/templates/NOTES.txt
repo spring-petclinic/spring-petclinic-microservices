@@ -1,0 +1,25 @@
+{{- $gateway := include "petclinic.enabled" (dict "root" . "key" "apiGateway") -}}
+PetClinic ({{ .Values.image.tag }}) is starting: config-server, then discovery-server, then the others.
+It takes a few minutes.
+
+  kubectl get pods -n {{ .Release.Namespace }}
+{{- if $gateway }}
+
+{{ if .Values.ingress.enabled -}}
+Open {{ ternary "https" "http" (ne .Values.ingress.tlsSecretName "") }}://{{ .Values.ingress.host }}
+{{- else -}}
+Open http://localhost:{{ include "petclinic.port" (dict "root" . "key" "apiGateway") }} after:
+
+  kubectl port-forward -n {{ .Release.Namespace }} svc/api-gateway {{ include "petclinic.port" (dict "root" . "key" "apiGateway") }}:{{ include "petclinic.port" (dict "root" . "key" "apiGateway") }}
+{{- end }}
+{{- end }}
+{{- if not .Values.mysql.enabled }}
+
+The data is in memory: it is lost when a pod restarts (see mysql.enabled).
+{{- end }}
+{{- if $gateway }}
+
+Check it with:
+
+  helm test {{ .Release.Name }} -n {{ .Release.Namespace }}
+{{- end }}

@@ -1,0 +1,11 @@
+{{- if .Values.grafana.enabled }}
+{{- $ctx := dict "root" . "name" "grafana-server" }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-server
+  labels:
+    {{- include "petclinic.labels" $ctx | nindent 4 }}
+data:
+  {{- (.Files.Glob "files/grafana/*").AsConfig | nindent 2 }}
+{{- end }}

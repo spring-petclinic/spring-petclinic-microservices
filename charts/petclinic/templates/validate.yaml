@@ -1,0 +1,16 @@
+{{- /* Refuses the combinations of values that would deploy a broken release. It renders nothing. */}}
+{{- $enabled := list }}
+{{- range $key := include "petclinic.keys" . | fromYamlArray }}
+{{- if include "petclinic.enabled" (dict "root" $ "key" $key) }}
+{{- $enabled = append $enabled $key }}
+{{- end }}
+{{- end }}
+{{- if not $enabled }}
+{{- fail "no service is enabled: see defaults.enabled and services.<name>.enabled" }}
+{{- end }}
+{{- if and .Values.ingress.enabled (not (has "apiGateway" $enabled)) }}
+{{- fail "ingress.enabled requires services.apiGateway.enabled: the Ingress exposes api-gateway" }}
+{{- end }}
+{{- if and .Values.grafana.enabled (not .Values.prometheus.enabled) }}
+{{- fail "grafana.enabled requires prometheus.enabled: the data source of the dashboard" }}
+{{- end }}

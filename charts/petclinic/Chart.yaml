@@ -1,0 +1,17 @@
+apiVersion: v2
+name: petclinic
+description: Spring PetClinic Microservices on Kubernetes, with the architecture of its docker-compose.yml
+type: application
+version: 0.1.0
+# Release of PetClinic the chart is tested with. The images default to latest (image.tag).
+appVersion: "4.1.2"
+home: https://github.com/spring-petclinic/spring-petclinic-microservices
+icon: https://raw.githubusercontent.com/spring-petclinic/spring-petclinic-microservices/main/spring-petclinic-api-gateway/src/main/resources/static/images/pets.png
+sources:
+  - https://github.com/spring-petclinic/spring-petclinic-microservices
+keywords:
+  - spring
+  - spring-cloud
+  - petclinic
+  - microservices
+  - eureka

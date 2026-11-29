@@ -1,0 +1,70 @@
+{{- if .Values.grafana.enabled }}
+{{- $ctx := dict "root" . "name" "grafana-server" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grafana-server
+  labels:
+    {{- include "petclinic.labels" $ctx | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "petclinic.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "petclinic.labels" $ctx | nindent 8 }}
+      annotations:
+        # Restarts the pod when the configuration changes
+        checksum/config: {{ (.Files.Glob "files/grafana/*").AsConfig | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.podSecurityContext }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 472
+        runAsGroup: 0
+        seccompProfile:
+          type: RuntimeDefault
+      {{- end }}
+      containers:
+        - name: grafana
+          image: {{ .Values.grafana.image | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          ports:
+            - name: http
+              containerPort: 3000
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+          resources:
+            {{- toYaml .Values.grafana.resources | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/grafana/grafana.ini
+              subPath: grafana.ini
+            - name: config
+              mountPath: /etc/grafana/provisioning/datasources/datasources.yml
+              subPath: datasources.yml
+            - name: config
+              mountPath: /etc/grafana/provisioning/dashboards/dashboards.yml
+              subPath: dashboards.yml
+            - name: config
+              mountPath: /var/lib/grafana/dashboards/grafana-petclinic-dashboard.json
+              subPath: grafana-petclinic-dashboard.json
+      volumes:
+        - name: config
+          configMap:
+            name: grafana-server
+{{- end }}

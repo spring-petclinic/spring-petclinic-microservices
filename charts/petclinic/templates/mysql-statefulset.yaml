@@ -1,0 +1,114 @@
+{{- if include "petclinic.mysql.deployed" . }}
+{{- $ctx := dict "root" . "name" "mysql" }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: mysql
+  labels:
+    {{- include "petclinic.labels" $ctx | nindent 4 }}
+spec:
+  replicas: 1
+  serviceName: mysql
+  selector:
+    matchLabels:
+      {{- include "petclinic.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "petclinic.labels" $ctx | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.podSecurityContext }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      {{- end }}
+      containers:
+        - name: mysql
+          image: {{ .Values.mysql.image | quote }}
+          args:
+            - --port={{ .Values.mysql.port }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          env:
+            - name: MYSQL_DATABASE
+              value: petclinic
+            - name: MYSQL_USER
+              value: {{ .Values.mysql.username | quote }}
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "petclinic.mysql.secretName" . | quote }}
+                  key: password
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "petclinic.mysql.secretName" . | quote }}
+                  key: root-password
+            # root can only be used from inside the pod
+            - name: MYSQL_ROOT_HOST
+              value: localhost
+          ports:
+            - name: mysql
+              containerPort: {{ .Values.mysql.port }}
+          # Over TCP: closed while MySQL initializes its volume
+          startupProbe:
+            exec:
+              command: [mysqladmin, ping, --host=127.0.0.1, "--port={{ .Values.mysql.port }}"]
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            exec:
+              command: [mysqladmin, ping, --host=127.0.0.1, "--port={{ .Values.mysql.port }}"]
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            exec:
+              command: [mysqladmin, ping, --host=127.0.0.1, "--port={{ .Values.mysql.port }}"]
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            {{- toYaml .Values.mysql.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/mysql
+              # A new volume may hold "lost+found", and MySQL wants an empty directory
+              subPath: mysql
+            - name: run
+              mountPath: /var/run/mysqld
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: run
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        {{- with .Values.mysql.persistence.storageClassName }}
+        storageClassName: {{ . | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.mysql.persistence.size | quote }}
+{{- end }}

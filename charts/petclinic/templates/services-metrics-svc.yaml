@@ -1,0 +1,24 @@
+{{- range $key := include "petclinic.keys" . | fromYamlArray }}
+{{- $name := kebabcase $key }}
+{{- $ctx := dict "root" $ "name" $name }}
+{{- $service := include "petclinic.service" (dict "root" $ "key" $key) | fromYaml }}
+{{- if and $service.enabled $service.actuator }}
+---
+# Headless, whatever the type of the Service of the traffic: its name resolves to the IP of
+# each ready pod, which Prometheus scrapes one by one. Never opened outside the cluster.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-metrics
+  labels:
+    {{- include "petclinic.labels" $ctx | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    {{- include "petclinic.selectorLabels" $ctx | nindent 4 }}
+  ports:
+    - name: management
+      port: {{ $.Values.managementPort }}
+      targetPort: management
+{{- end }}
+{{- end }}

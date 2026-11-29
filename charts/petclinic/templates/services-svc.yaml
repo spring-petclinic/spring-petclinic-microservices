@@ -1,0 +1,23 @@
+{{- range $key := include "petclinic.keys" . | fromYamlArray }}
+{{- /* The values use camelCase, the resources the names of docker-compose.yml */}}
+{{- $name := kebabcase $key }}
+{{- $ctx := dict "root" $ "name" $name }}
+{{- $service := include "petclinic.service" (dict "root" $ "key" $key) | fromYaml }}
+{{- if $service.enabled }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "petclinic.labels" $ctx | nindent 4 }}
+spec:
+  selector:
+    {{- include "petclinic.selectorLabels" $ctx | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ $service.port }}
+      targetPort: http
+    {{- /* The actuators, not protected, are only in the headless Service <name>-metrics */}}
+{{- end }}
+{{- end }}

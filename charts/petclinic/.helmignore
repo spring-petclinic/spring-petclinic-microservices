@@ -1,0 +1,5 @@
+.git/
+*.tgz
+*.gotmpl
+/tests/
+/ci/

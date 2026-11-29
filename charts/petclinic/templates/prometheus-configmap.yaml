@@ -1,0 +1,12 @@
+{{- if .Values.prometheus.enabled }}
+{{- $ctx := dict "root" . "name" "prometheus-server" }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-server
+  labels:
+    {{- include "petclinic.labels" $ctx | nindent 4 }}
+data:
+  prometheus.yml: |
+    {{- tpl (.Files.Get "files/prometheus/prometheus.yml") . | nindent 4 }}
+{{- end }}

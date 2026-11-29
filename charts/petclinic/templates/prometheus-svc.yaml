@@ -1,0 +1,16 @@
+{{- if .Values.prometheus.enabled }}
+{{- $ctx := dict "root" . "name" "prometheus-server" }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus-server
+  labels:
+    {{- include "petclinic.labels" $ctx | nindent 4 }}
+spec:
+  selector:
+    {{- include "petclinic.selectorLabels" $ctx | nindent 4 }}
+  ports:
+    - name: http
+      port: 9090
+      targetPort: http
+{{- end }}

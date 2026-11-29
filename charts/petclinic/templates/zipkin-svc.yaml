@@ -1,0 +1,16 @@
+{{- if .Values.zipkin.enabled }}
+{{- $ctx := dict "root" . "name" "tracing-server" }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: tracing-server
+  labels:
+    {{- include "petclinic.labels" $ctx | nindent 4 }}
+spec:
+  selector:
+    {{- include "petclinic.selectorLabels" $ctx | nindent 4 }}
+  ports:
+    - name: http
+      port: 9411
+      targetPort: http
+{{- end }}

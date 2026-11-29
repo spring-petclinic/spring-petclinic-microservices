@@ -1,0 +1,56 @@
+{{- if .Values.zipkin.enabled }}
+{{- $ctx := dict "root" . "name" "tracing-server" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tracing-server
+  labels:
+    {{- include "petclinic.labels" $ctx | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "petclinic.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "petclinic.labels" $ctx | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.podSecurityContext }}
+      securityContext:
+        runAsNonRoot: true
+        # The user of the image, whose name is not enough for runAsNonRoot
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      {{- end }}
+      containers:
+        - name: zipkin
+          image: {{ .Values.zipkin.image | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          env:
+            - name: JAVA_OPTS
+              value: {{ .Values.zipkin.javaOptions | quote }}
+            - name: MEM_MAX_SPANS
+              value: {{ .Values.zipkin.maxSpans | quote }}
+          ports:
+            - name: http
+              containerPort: 9411
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+          resources:
+            {{- toYaml .Values.zipkin.resources | nindent 12 }}
+{{- end }}
