@@ -1,0 +1,60 @@
+name: Install the Helm chart on kind
+
+# Installs the chart on a kind cluster, under the restricted Pod Security Standard, then
+# checks it through the gateway with `helm test`.
+on:
+  pull_request:
+    paths:
+      - charts/**
+      - .github/workflows/helm-kind-test.yml
+  push:
+    branches:
+      - main
+    paths:
+      - charts/**
+      - .github/workflows/helm-kind-test.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install-test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        values:
+          - ci/default-values.yaml
+          - ci/mysql-values.yaml
+          - ci/replicated-values.yaml
+    name: install-test (${{ matrix.values }})
+    env:
+      NAMESPACE: petclinic
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4.3.0
+      - uses: helm/kind-action@v1.12.0
+        with:
+          cluster_name: petclinic
+      - name: Create the namespace
+        run: |
+          kubectl create namespace "$NAMESPACE"
+          kubectl label namespace "$NAMESPACE" pod-security.kubernetes.io/enforce=restricted
+      - name: Install
+        # The images are pulled and the services start one after the other
+        run: |
+          helm install petclinic charts/petclinic -n "$NAMESPACE" \
+            -f charts/petclinic/${{ matrix.values }} --wait --timeout 15m
+      - name: Test
+        run: helm test petclinic -n "$NAMESPACE" --logs --timeout 10m
+      - name: Diagnose
+        if: failure()
+        run: |
+          kubectl get pods,services -n "$NAMESPACE" -o wide
+          kubectl get events -n "$NAMESPACE" --sort-by=.lastTimestamp
+          for pod in $(kubectl get pods -n "$NAMESPACE" -o name); do
+            echo "::group::$pod"
+            kubectl logs -n "$NAMESPACE" "$pod" --all-containers --tail=200 || true
+            echo "::endgroup::"
+          done
