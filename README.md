@@ -76,6 +76,42 @@ You can check out the [README](scripts/chaos/README.md) for more information abo
 
 Use `./scripts/stop_all.sh` to stop all the Java applications and the docker-compose infrastructure containers started by `run_all.sh`.
 
+## Deploying on Kubernetes with Helm
+
+The [`charts/petclinic`](charts/petclinic) directory contains a Helm chart that deploys the architecture of `docker-compose.yml` on Kubernetes,
+using the published `springcommunity/spring-petclinic-*` images (`latest` by default, like `docker-compose.yml`). Eureka and Spring Cloud Config are kept as they are:
+the chart only moves the containers into a cluster.
+
+Requirements: Kubernetes and Helm 3 or 4. No CRD, operator or storage class is needed with the default values.
+The `config-server` pod must be able to reach GitHub (or the repository set in `configRepository.uri`).
+
+```bash
+helm install petclinic ./charts/petclinic --namespace petclinic --create-namespace
+kubectl port-forward -n petclinic svc/api-gateway 8080:8080   # then open http://localhost:8080
+helm test petclinic -n petclinic                              # smoke test through the gateway
+```
+
+The optional components of `docker-compose.yml` and MySQL are disabled by default and can be enabled with values:
+
+| Value | Effect |
+|---|---|
+| `services.genaiService.enabled` | Deploys the GenAI chatbot (requires `genai.openaiApiKey` or `genai.existingSecret`) |
+| `zipkin.enabled` | Deploys Zipkin (`tracing-server`) |
+| `prometheus.enabled` | Deploys Prometheus, which scrapes every pod of the services |
+| `grafana.enabled` | Deploys Grafana with the PetClinic dashboard (requires `prometheus.enabled`) |
+| `mysql.enabled` | Uses MySQL instead of in-memory HSQLDB, deployed by the chart or external (`mysql.host`) |
+| `ingress.enabled` | Exposes `api-gateway` through an Ingress |
+
+Example with MySQL and an Ingress:
+
+```bash
+helm install petclinic ./charts/petclinic -n petclinic --create-namespace \
+  --set mysql.enabled=true --set-string mysql.password=petclinic,mysql.rootPassword=root \
+  --set ingress.enabled=true --set ingress.host=petclinic.example.com
+```
+
+See the [chart README](charts/petclinic/README.md) for all the values, examples, limits and troubleshooting.
+
 ## Understanding the Spring Petclinic application
 
 [See the presentation of the Spring Petclinic Framework version](http://fr.slideshare.net/AntoineRey/spring-framework-petclinic-sample-application)
