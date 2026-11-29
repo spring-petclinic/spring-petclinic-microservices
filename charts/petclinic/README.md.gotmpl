@@ -1,0 +1,197 @@
+# {{ template "chart.name" . }}
+
+{{ template "chart.description" . }}.
+
+{{ template "chart.versionBadge" . }}{{ template "chart.appVersionBadge" . }}
+
+The chart moves the containers of `docker-compose.yml` into a cluster, without replacing
+them by features of Kubernetes: Eureka still does the discovery, and Config Server still
+serves the configuration. The images are the published ones, unmodified: `latest` by
+default, like `docker-compose.yml`. The chart requires PetClinic 4 (Spring Boot 4).
+
+```
+Ingress (optional) ──► api-gateway ──► customers, visits, vets, genai (optional)
+                            │                      │
+                            └──────────┬───────────┘
+                         discovery-server (Eureka) ◄── admin-server
+                         config-server ──► configuration repository (GitHub)
+```
+
+| Container of `docker-compose.yml` | In the chart |
+|---|---|
+| config-server, discovery-server, customers, visits, vets, api-gateway, admin-server | Deployed |
+| genai-service | `services.genaiService.enabled` (it needs an OpenAI key) |
+| tracing-server | `zipkin.enabled` |
+| prometheus-server | `prometheus.enabled`, scraping every pod through the headless Services `<name>-metrics` |
+| grafana-server | `grafana.enabled`, with `prometheus.enabled` |
+
+MySQL is not in `docker-compose.yml`, but PetClinic supports it: see `mysql.enabled`.
+
+## Install
+
+```sh
+# From the root of the repository
+helm install petclinic ./charts/petclinic --namespace petclinic --create-namespace
+kubectl port-forward -n petclinic svc/api-gateway 8080:8080   # http://localhost:8080
+helm test petclinic -n petclinic
+```
+
+Nothing else is required: no CRD, no operator, no storage, no right on the API of
+Kubernetes. config-server needs to reach GitHub, or the repository set in
+`configRepository.uri`.
+
+Tested with `helm test`, under the `restricted` Pod Security Standard:
+
+| Distribution | Kubernetes | Configuration |
+|---|---|---|
+| kind | 1.34 | Default; whole `docker-compose.yml` with MySQL, 2 pods of customers and vets, and a Traefik Ingress |
+| kubeadm, Cilium, Longhorn | 1.35 | Whole `docker-compose.yml` with MySQL deployed or external, 2 pods of customers and vets, a Traefik Ingress over HTTPS |
+
+## Examples
+
+With a pinned release of PetClinic, instead of `latest`:
+
+```yaml
+image:
+  tag: 4.1.2
+```
+
+With `latest`, the pods only pull a new release when they are recreated:
+
+```sh
+kubectl rollout restart deployment -n petclinic
+```
+
+With an Ingress over HTTPS:
+
+```yaml
+ingress:
+  enabled: true
+  className: traefik
+  host: petclinic.example.com
+  annotations:
+    cert-manager.io/cluster-issuer: my-issuer
+  tlsSecretName: petclinic-tls
+```
+
+With MySQL, deployed by the chart, and two pods of vets-service. The Secret has the keys
+`password` and `root-password`:
+
+```yaml
+mysql:
+  enabled: true
+  existingSecret: my-mysql
+services:
+  vetsService:
+    replicas: 2
+```
+
+On the command line, give the passwords with `--set-string`: `--set` reads `123456` as a
+number and `y` as a boolean, which the chart refuses.
+
+```sh
+helm install petclinic ./charts/petclinic -n petclinic --create-namespace \
+  --set mysql.enabled=true --set-string mysql.password=123456,mysql.rootPassword=654321
+```
+
+With the whole `docker-compose.yml`:
+
+```yaml
+services:
+  genaiService:
+    enabled: true
+genai:
+  existingSecret: my-openai # key OPENAI_API_KEY
+zipkin:
+  enabled: true
+prometheus:
+  enabled: true
+grafana:
+  enabled: true
+```
+
+## Uninstall
+
+```sh
+helm uninstall petclinic -n petclinic
+```
+
+The volume of the MySQL deployed by the chart is kept, with its data: a new install uses
+it again. To delete the data, delete the PersistentVolumeClaim. With a storage class whose
+reclaim policy is `Retain`, such as the default one of Longhorn, the PersistentVolume and
+its data are still kept: delete it too, then the volume in the storage (e.g. Longhorn).
+
+```sh
+kubectl delete pvc data-mysql-0 -n petclinic
+kubectl get pv | grep petclinic/data-mysql-0   # with Retain: kubectl delete pv <name>
+```
+
+## Limits
+
+- **One release per namespace.** The images and the configuration repository expect the
+  names of `docker-compose.yml` (`config-server`, `discovery-server`...).
+- **Data in memory by default.** Each pod has its own HSQLDB database: it is lost when the
+  pod restarts, so customers, visits and vets run a single pod without MySQL.
+- **Configuration read from GitHub when the pods start.** The `main` branch can change
+  without the images: set `configRepository.label` to a commit to pin it.
+- **One pod of config-server, discovery-server and admin-server**, whatever `replicas`.
+  The chart does not cluster them, nor MySQL: the other services only survive the loss of
+  a node with `replicas` of 2 or more.
+- **Pods are added and removed slowly.** Eureka and its clients cache the list of pods, up to
+  95 seconds: the gateway only sends requests to a new pod after that, and goes on sending
+  some to a stopped one. A stopped pod therefore leaves Eureka, then keeps serving for
+  100 seconds (30 for api-gateway) before it stops: a rollout or a scale down loses no
+  request, but each old pod takes almost two minutes to end.
+- **Not protected.** Like PetClinic itself: no login, not even on Eureka, admin-server and
+  Grafana. Only expose api-gateway.
+
+## Troubleshooting
+
+**config-server stays `0/1`, the other pods in `Init`.** config-server is only ready when it
+can read the configuration repository, and the other services wait for it. Its logs give the
+cause: an unreachable repository (no access to GitHub, wrong `configRepository.uri`) or an
+unknown branch, tag or commit (`configRepository.label`).
+
+```sh
+kubectl logs deploy/config-server
+```
+
+**A service stays in `Init`, its container `wait-for-mysql` repeats `waiting for <host>:<port>`.**
+MySQL does not accept connections: mysql-0 is still starting, or `mysql.host` and
+`mysql.port` do not reach the external server.
+
+**A service in `CrashLoopBackOff` with MySQL.** Once the port of MySQL is open, the
+services connect at once and stop on an error, which their logs give, e.g. a wrong password:
+
+```sh
+kubectl logs deploy/customers-service --previous | grep -m1 "Access denied"
+```
+
+**`Fatal glibc error: CPU does not support x86-64-v2` in mysql-0.** The default image of
+MySQL is built on Oracle Linux 9, which needs a CPU of the x86-64-v2 level. Some virtual
+machines expose an older model, like `qemu64`, the default of Proxmox with Terraform. Give
+them a newer CPU type (e.g. `x86-64-v2-AES` or `host` on Proxmox), or use an image built on
+Oracle Linux 8. It is frozen at MySQL 8.4.0, without security updates:
+
+```yaml
+mysql:
+  image: docker.io/library/mysql:8.4.0-oraclelinux8
+```
+
+{{ template "chart.valuesSection" . }}
+
+## Development
+
+```sh
+docker run --rm -v "$PWD":/apps helmunittest/helm-unittest:3.19.0-1.0.3 .   # unit tests
+docker run --rm -v "$PWD":/helm-docs jnorwood/helm-docs:v1.14.2             # README.md
+```
+
+Edit `README.md.gotmpl`, not `README.md`.
+
+The pull requests are linted by chart-testing, and the chart is installed on a kind cluster
+and checked with `helm test` (`.github/workflows/helm-kind-test.yml`). To lint it locally:
+
+```sh
+cd ../.. && docker run --rm -v "$PWD":/repo -w /repo quay.io/helmpack/chart-testing:v3.12.0 ct lint --config ct.yaml
+```
