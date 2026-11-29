@@ -1,0 +1,198 @@
+suite: services
+templates:
+  - templates/services-deployment.yaml
+  - templates/services-svc.yaml
+  - templates/services-metrics-svc.yaml
+tests:
+  - it: deploys the services of docker-compose.yml, without genai-service
+    templates: [templates/services-deployment.yaml, templates/services-svc.yaml]
+    asserts:
+      - hasDocuments: { count: 7 }
+  - it: uses the latest image, like docker-compose.yml, and the docker profile
+    template: templates/services-deployment.yaml
+    documentSelector: { path: metadata.name, value: vets-service }
+    asserts:
+      - equal: { path: "spec.template.spec.containers[0].image", value: "docker.io/springcommunity/spring-petclinic-vets-service:latest" }
+      - notExists: { path: "spec.template.spec.containers[0].imagePullPolicy" }
+      - contains: { path: "spec.template.spec.containers[0].env", content: { name: MANAGEMENT_TRACING_EXPORT_ENABLED, value: "false" } }
+  - it: pins the images
+    template: templates/services-deployment.yaml
+    set:
+      image.tag: 4.1.2
+      image.pullPolicy: IfNotPresent
+    documentSelector: { path: metadata.name, value: api-gateway }
+    asserts:
+      - equal: { path: "spec.template.spec.containers[0].image", value: "docker.io/springcommunity/spring-petclinic-api-gateway:4.1.2" }
+      - equal: { path: "spec.template.spec.containers[0].imagePullPolicy", value: IfNotPresent }
+      - equal: { path: "spec.template.spec.initContainers[0].image", value: "docker.io/springcommunity/spring-petclinic-api-gateway:4.1.2" }
+      - contains: { path: "spec.template.spec.containers[0].env", content: { name: SPRING_PROFILES_ACTIVE, value: docker } }
+  - it: waits for nothing before config-server
+    template: templates/services-deployment.yaml
+    documentSelector: { path: metadata.name, value: config-server }
+    asserts:
+      - notExists: { path: spec.template.spec.initContainers }
+  - it: waits for config-server and discovery-server before the gateway
+    template: templates/services-deployment.yaml
+    documentSelector: { path: metadata.name, value: api-gateway }
+    asserts:
+      - equal: { path: "spec.template.spec.initContainers[0].name", value: wait-for-config-server }
+      - equal: { path: "spec.template.spec.initContainers[1].name", value: wait-for-discovery-server }
+  - it: overrides a default for one service only
+    template: templates/services-deployment.yaml
+    set:
+      defaults.javaOptions: -Da
+      services.vetsService.javaOptions: -Db
+    asserts:
+      - contains: { path: "spec.template.spec.containers[0].env", content: { name: JAVA_TOOL_OPTIONS, value: -Db } }
+        documentSelector: { path: metadata.name, value: vets-service }
+      - contains: { path: "spec.template.spec.containers[0].env", content: { name: JAVA_TOOL_OPTIONS, value: -Da } }
+        documentSelector: { path: metadata.name, value: visits-service }
+  - it: can disable a service
+    templates: [templates/services-deployment.yaml, templates/services-svc.yaml]
+    set:
+      services.adminServer.enabled: false
+    asserts:
+      - hasDocuments: { count: 6 }
+  - it: keeps the actuators out of the Services of the traffic
+    template: templates/services-svc.yaml
+    asserts:
+      - lengthEqual: { path: spec.ports, count: 1 }
+      - equal: { path: "spec.ports[0].name", value: http }
+  - it: exposes the actuators in a headless Service
+    template: templates/services-metrics-svc.yaml
+    set:
+      managementPort: 9999
+    documentSelector: { path: metadata.name, value: api-gateway-metrics }
+    asserts:
+      - equal: { path: spec.clusterIP, value: None }
+      - equal: { path: spec.ports, value: [{ name: management, port: 9999, targetPort: management }] }
+      - isSubset: { path: spec.selector, content: { app.kubernetes.io/component: api-gateway } }
+  - it: has no metrics Service without actuators
+    template: templates/services-metrics-svc.yaml
+    asserts:
+      - hasDocuments: { count: 6 }
+      - notEqual: { path: metadata.name, value: config-server-metrics }
+  - it: pins the configuration repository
+    template: templates/services-deployment.yaml
+    set:
+      configRepository.label: abc
+    documentSelector: { path: metadata.name, value: config-server }
+    asserts:
+      - contains: { path: "spec.template.spec.containers[0].env", content: { name: SPRING_CLOUD_CONFIG_SERVER_GIT_DEFAULT_LABEL, value: abc } }
+  - it: runs one pod of the services of the database with HSQLDB
+    template: templates/services-deployment.yaml
+    set:
+      defaults.replicas: 2
+    asserts:
+      - equal: { path: spec.replicas, value: 1 }
+        documentSelector: { path: metadata.name, value: vets-service }
+      - equal: { path: spec.replicas, value: 2 }
+        documentSelector: { path: metadata.name, value: api-gateway }
+  - it: runs several pods of the services of the database with MySQL
+    template: templates/services-deployment.yaml
+    set:
+      defaults.replicas: 2
+      mysql.enabled: true
+      mysql.password: a
+      mysql.rootPassword: b
+    documentSelector: { path: metadata.name, value: vets-service }
+    asserts:
+      - equal: { path: spec.replicas, value: 2 }
+  - it: always runs one pod of the singletons
+    template: templates/services-deployment.yaml
+    set:
+      defaults.replicas: 3
+      services.discoveryServer.replicas: 2
+    asserts:
+      - equal: { path: spec.replicas, value: 1 }
+        documentSelector: { path: metadata.name, value: discovery-server }
+      - equal: { path: spec.replicas, value: 1 }
+        documentSelector: { path: metadata.name, value: config-server }
+      - equal: { path: spec.replicas, value: 1 }
+        documentSelector: { path: metadata.name, value: admin-server }
+  - it: refuses a setting set by the images
+    template: templates/services-deployment.yaml
+    set:
+      services.vetsService.port: 9000
+    asserts:
+      - failedTemplate: {}
+  - it: refuses an unknown setting
+    template: templates/services-deployment.yaml
+    set:
+      services.vetsService.replica: 2
+    asserts:
+      - failedTemplate: {}
+  - it: refuses to wait for a disabled service
+    template: templates/services-deployment.yaml
+    set:
+      services.discoveryServer.enabled: false
+    asserts:
+      - failedTemplate: { errorPattern: "would wait forever for discoveryServer" }
+  - it: labels the resources with the application and the component
+    asserts:
+      - isSubset:
+          path: spec.selector.matchLabels
+          content:
+            app.kubernetes.io/name: petclinic
+            app.kubernetes.io/instance: RELEASE-NAME
+            app.kubernetes.io/component: vets-service
+        template: templates/services-deployment.yaml
+        documentSelector: { path: metadata.name, value: vets-service }
+      - isSubset:
+          path: spec.selector
+          content:
+            app.kubernetes.io/name: petclinic
+            app.kubernetes.io/component: vets-service
+        template: templates/services-svc.yaml
+        documentSelector: { path: metadata.name, value: vets-service }
+  - it: quotes the labels, so that a numeric release name stays a string
+    template: templates/services-deployment.yaml
+    release:
+      name: "2024"
+    documentSelector: { path: metadata.name, value: vets-service }
+    asserts:
+      - isType: { path: 'metadata.labels["app.kubernetes.io/instance"]', type: string }
+  - it: refuses a management port shared with the traffic
+    template: templates/services-deployment.yaml
+    set:
+      managementPort: 8083
+    asserts:
+      - failedTemplate: { errorPattern: "managementPort 8083 is the port of services.vetsService" }
+  - it: accepts the port of a service without actuators as management port
+    template: templates/services-deployment.yaml
+    set:
+      managementPort: 8888
+    asserts:
+      - notFailedTemplate: {}
+  - it: makes config-server ready only when it serves the configuration
+    template: templates/services-deployment.yaml
+    documentSelector: { path: metadata.name, value: config-server }
+    asserts:
+      - equal: { path: "spec.template.spec.containers[0].readinessProbe.httpGet", value: { path: /application/default, port: http } }
+      - exists: { path: "spec.template.spec.containers[0].livenessProbe.tcpSocket" }
+      - exists: { path: "spec.template.spec.containers[0].startupProbe.tcpSocket" }
+      - contains: { path: "spec.template.spec.containers[0].env", content: { name: SPRING_CLOUD_CONFIG_SERVER_GIT_REFRESH_RATE, value: "60" } }
+  - it: keeps the readiness of the actuators for the other services
+    template: templates/services-deployment.yaml
+    documentSelector: { path: metadata.name, value: vets-service }
+    asserts:
+      - equal: { path: "spec.template.spec.containers[0].readinessProbe.httpGet", value: { path: /actuator/health/readiness, port: management } }
+      - notContains: { path: "spec.template.spec.containers[0].env", content: { name: SPRING_CLOUD_CONFIG_SERVER_GIT_REFRESH_RATE, value: "60" } }
+  - it: leaves Eureka, then keeps serving, before stopping a service
+    template: templates/services-deployment.yaml
+    documentSelector: { path: metadata.name, value: vets-service }
+    asserts:
+      - matchRegex: { path: "spec.template.spec.containers[0].lifecycle.preStop.exec.command[2]", pattern: "OUT_OF_SERVICE.*localhost:8090/actuator/serviceregistry; sleep 100$" }
+      - equal: { path: spec.template.spec.terminationGracePeriodSeconds, value: 140 }
+  - it: drains the gateway shortly, reached through its Service
+    template: templates/services-deployment.yaml
+    documentSelector: { path: metadata.name, value: api-gateway }
+    asserts:
+      - matchRegex: { path: "spec.template.spec.containers[0].lifecycle.preStop.exec.command[2]", pattern: "sleep 30$" }
+      - equal: { path: spec.template.spec.terminationGracePeriodSeconds, value: 70 }
+  - it: does not drain the services that run in a single pod
+    template: templates/services-deployment.yaml
+    documentSelector: { path: metadata.name, value: discovery-server }
+    asserts:
+      - notExists: { path: "spec.template.spec.containers[0].lifecycle" }
+      - notExists: { path: spec.template.spec.terminationGracePeriodSeconds }

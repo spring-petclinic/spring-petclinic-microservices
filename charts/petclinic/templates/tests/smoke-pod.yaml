@@ -1,0 +1,71 @@
+{{- if include "petclinic.enabled" (dict "root" . "key" "apiGateway") }}
+apiVersion: v1
+kind: Pod
+metadata:
+  name: petclinic-test
+  labels:
+    {{- include "petclinic.labels" (dict "root" . "name" "test") | nindent 4 }}
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  {{- with .Values.imagePullSecrets }}
+  imagePullSecrets:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with .Values.podSecurityContext }}
+  securityContext:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  containers:
+    - name: curl
+      image: {{ .Values.test.image | quote }}
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+            - ALL
+      command:
+        - sh
+        - -ec
+        - |
+          url=http://api-gateway:{{ include "petclinic.port" (dict "root" . "key" "apiGateway") }}
+          # The gateway takes up to a minute to find the services in Eureka
+          get() { echo "GET $1" >&2; curl -sSf -m 20 --retry 24 --retry-delay 5 --retry-all-errors "$url$1"; }
+          get / | grep -qi "<html"
+          {{- if include "petclinic.enabled" (dict "root" . "key" "vetsService") }}
+          get /api/vet/vets | grep -q '"firstName"'
+          {{- end }}
+          {{- if include "petclinic.enabled" (dict "root" . "key" "customersService") }}
+          get /api/customer/owners | grep -q '"firstName"'
+          {{- end }}
+          {{- if include "petclinic.enabled" (dict "root" . "key" "visitsService") }}
+          get "/api/visit/pets/visits?petId=7" | grep -q '"items"'
+          {{- end }}
+          {{- if include "petclinic.enabled" (dict "root" . "key" "genaiService") }}
+          # 200 from genai-service itself, which answers that the chat is unavailable when
+          # OpenAI refuses the key. The gateway answers 503 when it cannot reach it.
+          echo "POST /api/genai/chatclient" >&2
+          curl -sSf -m 60 --retry 24 --retry-delay 5 --retry-all-errors -H 'Content-Type: application/json' -d '"Hello"' "$url/api/genai/chatclient" >/dev/null
+          {{- end }}
+          # The actuators must not be reachable through the gateway
+          {{- $paths := list "/actuator/env" }}
+          {{- range $key, $prefix := dict "customersService" "/api/customer" "visitsService" "/api/visit" "vetsService" "/api/vet" "genaiService" "/api/genai" }}
+          {{- if include "petclinic.enabled" (dict "root" $ "key" $key) }}
+          {{- $paths = append $paths (printf "%s/actuator/env" $prefix) }}
+          {{- end }}
+          {{- end }}
+          for path in {{ join " " $paths }}; do
+            # 503 while a pod of the gateway does not know the service yet: each one has
+            # its own cache of Eureka
+            for i in $(seq 24); do
+              code=$(curl -s -m 20 -o /dev/null -w '%{http_code}' "$url$path")
+              [ "$code" != 503 ] && break
+              sleep 5
+            done
+            echo "GET $path $code"
+            [ "$code" = 404 ]
+          done
+{{- end }}

@@ -1,0 +1,127 @@
+suite: optional components
+templates:
+  - templates/zipkin-deployment.yaml
+  - templates/zipkin-svc.yaml
+  - templates/prometheus-configmap.yaml
+  - templates/prometheus-deployment.yaml
+  - templates/prometheus-svc.yaml
+  - templates/grafana-configmap.yaml
+  - templates/grafana-deployment.yaml
+  - templates/grafana-svc.yaml
+  - templates/api-gateway-ingress.yaml
+  - templates/mysql-secret.yaml
+  - templates/genai-secret.yaml
+  - templates/services-deployment.yaml
+tests:
+  - it: are disabled by default
+    templates:
+      - templates/zipkin-deployment.yaml
+      - templates/zipkin-svc.yaml
+      - templates/prometheus-configmap.yaml
+      - templates/prometheus-deployment.yaml
+      - templates/prometheus-svc.yaml
+      - templates/grafana-configmap.yaml
+      - templates/grafana-deployment.yaml
+      - templates/grafana-svc.yaml
+      - templates/api-gateway-ingress.yaml
+      - templates/mysql-secret.yaml
+      - templates/genai-secret.yaml
+    asserts:
+      - hasDocuments: { count: 0 }
+  - it: sends the traces to Zipkin
+    template: templates/services-deployment.yaml
+    set:
+      zipkin.enabled: true
+    documentSelector: { path: metadata.name, value: vets-service }
+    asserts:
+      - notContains: { path: "spec.template.spec.containers[0].env", content: { name: MANAGEMENT_TRACING_EXPORT_ENABLED, value: "false" } }
+  - it: scrapes the management port
+    template: templates/prometheus-configmap.yaml
+    set:
+      prometheus.enabled: true
+      managementPort: 9999
+    asserts:
+      - matchRegex: { path: 'data["prometheus.yml"]', pattern: "port: 9999" }
+  - it: scrapes every pod through the headless Services of the namespace
+    template: templates/prometheus-configmap.yaml
+    release:
+      namespace: shop
+    set:
+      prometheus.enabled: true
+      services.visitsService.enabled: false
+    asserts:
+      - matchRegex: { path: 'data["prometheus.yml"]', pattern: "names: \\['vets-service-metrics.shop.svc'\\]" }
+      - matchRegex: { path: 'data["prometheus.yml"]', pattern: "job_name: api-gateway" }
+      - notMatchRegex: { path: 'data["prometheus.yml"]', pattern: "visits-service" }
+  - it: exposes the gateway over HTTPS
+    template: templates/api-gateway-ingress.yaml
+    set:
+      ingress: { enabled: true, host: pc.example.com, tlsSecretName: pc-tls }
+    asserts:
+      - equal: { path: "spec.rules[0].http.paths[0].backend.service.name", value: api-gateway }
+      - equal: { path: "spec.tls[0].secretName", value: pc-tls }
+  - it: gives the key to genai-service through a Secret
+    set:
+      services.genaiService.enabled: true
+      genai.openaiApiKey: k
+    asserts:
+      - equal: { path: stringData.OPENAI_API_KEY, value: k }
+        template: templates/genai-secret.yaml
+      - contains:
+          path: "spec.template.spec.containers[0].env"
+          content: { name: OPENAI_API_KEY, valueFrom: { secretKeyRef: { name: petclinic-genai, key: OPENAI_API_KEY } } }
+        template: templates/services-deployment.yaml
+        documentSelector: { path: metadata.name, value: genai-service }
+  - it: sets a numeric user, as the images of Prometheus and Zipkin only have a name
+    templates: [templates/zipkin-deployment.yaml, templates/prometheus-deployment.yaml, templates/grafana-deployment.yaml]
+    set:
+      zipkin.enabled: true
+      prometheus.enabled: true
+      grafana.enabled: true
+    asserts:
+      - isType: { path: spec.template.spec.securityContext.runAsUser, type: int }
+  - it: lets the platform choose the user
+    templates: [templates/zipkin-deployment.yaml, templates/prometheus-deployment.yaml, templates/grafana-deployment.yaml]
+    set:
+      zipkin.enabled: true
+      prometheus.enabled: true
+      grafana.enabled: true
+      podSecurityContext: null
+    asserts:
+      - notExists: { path: spec.template.spec.securityContext }
+  - it: sizes the heap of Zipkin from its memory limit
+    template: templates/zipkin-deployment.yaml
+    set:
+      zipkin: { enabled: true, maxSpans: 5000 }
+    asserts:
+      - contains: { path: "spec.template.spec.containers[0].env", content: { name: JAVA_OPTS, value: "-XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError" } }
+      - contains: { path: "spec.template.spec.containers[0].env", content: { name: MEM_MAX_SPANS, value: "5000" } }
+  - it: refuses genai-service without an OpenAI key
+    template: templates/services-deployment.yaml
+    set:
+      services.genaiService.enabled: true
+    asserts:
+      - failedTemplate: { errorPattern: "services.genaiService.enabled requires genai.openaiApiKey or genai.existingSecret" }
+  - it: refuses genai-service enabled by the defaults without an OpenAI key
+    template: templates/services-deployment.yaml
+    set:
+      defaults.enabled: true
+      services.genaiService.enabled: null
+    asserts:
+      - failedTemplate: { errorPattern: "requires genai.openaiApiKey" }
+  - it: takes the key of genai-service from an existing Secret
+    template: templates/services-deployment.yaml
+    set:
+      services.genaiService.enabled: true
+      genai.existingSecret: openai
+    documentSelector: { path: metadata.name, value: genai-service }
+    asserts:
+      - contains: { path: "spec.template.spec.containers[0].env", content: { name: OPENAI_API_KEY, valueFrom: { secretKeyRef: { name: openai, key: OPENAI_API_KEY } } } }
+  - it: lets genai-service start with its actuators on the management port
+    template: templates/services-deployment.yaml
+    set:
+      services.genaiService.enabled: true
+      genai.openaiApiKey: k
+    documentSelector: { path: metadata.name, value: genai-service }
+    asserts:
+      - contains: { path: "spec.template.spec.containers[0].env", content: { name: SPRING_AUTOCONFIGURE_EXCLUDE, value: org.springframework.boot.tomcat.autoconfigure.actuate.web.server.TomcatReactiveManagementContextAutoConfiguration } }
