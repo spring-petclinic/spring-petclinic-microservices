@@ -16,6 +16,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 import java.io.IOException;
+import java.net.ServerSocket;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -28,6 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class GatewayRetryAndCircuitBreakerTest {
 
     private static MockWebServer mockServer;
+    private static int unreachablePort;
 
     @Autowired
     private WebTestClient webTestClient;
@@ -36,6 +38,9 @@ class GatewayRetryAndCircuitBreakerTest {
     static void startServer() throws IOException {
         mockServer = new MockWebServer();
         mockServer.start();
+        try (ServerSocket socket = new ServerSocket(0)) {
+            unreachablePort = socket.getLocalPort();
+        }
     }
 
     @AfterAll
@@ -54,7 +59,7 @@ class GatewayRetryAndCircuitBreakerTest {
         registry.add("spring.cloud.gateway.server.webflux.routes[0].filters[0]", () -> "StripPrefix=2");
 
         registry.add("spring.cloud.gateway.server.webflux.routes[1].id", () -> "unreachable-test");
-        registry.add("spring.cloud.gateway.server.webflux.routes[1].uri", () -> "http://127.0.0.1:1");
+        registry.add("spring.cloud.gateway.server.webflux.routes[1].uri", () -> "http://127.0.0.1:" + unreachablePort);
         registry.add("spring.cloud.gateway.server.webflux.routes[1].predicates[0]", () -> "Path=/api/vet/**");
         registry.add("spring.cloud.gateway.server.webflux.routes[1].filters[0]", () -> "StripPrefix=2");
     }
