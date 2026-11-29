@@ -1,0 +1,33 @@
+name: Lint and test the Helm chart
+
+on:
+  pull_request:
+    paths:
+      - charts/**
+      - ct.yaml
+      - .github/workflows/helm-lint-test.yml
+
+permissions:
+  contents: read
+
+jobs:
+  lint-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # chart-testing compares the charts with the target branch
+          fetch-depth: 0
+      - uses: azure/setup-helm@v4.3.0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - uses: helm/chart-testing-action@v2.7.0
+      - name: Lint (Chart.yaml, YAML, helm lint)
+        run: ct lint --config ct.yaml
+      - name: Unit tests
+        run: docker run --rm -v "$PWD/charts/petclinic":/apps helmunittest/helm-unittest:3.19.0-1.0.3 .
+      - name: README generated from README.md.gotmpl
+        run: |
+          docker run --rm -v "$PWD/charts/petclinic":/helm-docs jnorwood/helm-docs:v1.14.2
+          git diff --exit-code -- charts/petclinic/README.md

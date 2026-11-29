@@ -1,0 +1,8 @@
+# chart-testing: .github/workflows/helm-lint-test.yml
+target-branch: main
+chart-dirs:
+  - charts
+# The chart is not published: its version does not have to change with each pull request
+check-version-increment: false
+# The chart has no maintainers in Chart.yaml: the project maintains it
+validate-maintainers: false

@@ -1,0 +1,21 @@
+# Linted by chart-testing, and installed on kind by .github/workflows/helm-kind-test.yml:
+# the whole docker-compose.yml, with MySQL and several pods.
+defaults:
+  replicas: 2
+services:
+  genaiService:
+    enabled: true
+genai:
+  openaiApiKey: not-a-key
+mysql:
+  enabled: true
+  password: petclinic
+  rootPassword: root
+zipkin:
+  enabled: true
+prometheus:
+  enabled: true
+grafana:
+  enabled: true
+ingress:
+  enabled: true

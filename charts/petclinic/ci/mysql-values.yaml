@@ -1,0 +1,12 @@
+# Linted by chart-testing, and installed on kind by .github/workflows/helm-kind-test.yml:
+# MySQL and the monitoring, one pod per service.
+mysql:
+  enabled: true
+  password: petclinic
+  rootPassword: root
+zipkin:
+  enabled: true
+prometheus:
+  enabled: true
+grafana:
+  enabled: true
