@@ -1,0 +1,72 @@
+# Docker Compose override for images built with Cloud Native Buildpacks (./mvnw clean install -PbuildImage)
+# Usage: docker compose -f docker-compose.yml -f docker-compose.buildpacks.yml up
+#
+# 1. Uses Paketo's health-checker (/workspace/health-check) instead of curl (absent from minimal CNB images).
+# 2. Raises the memory limit to 1G so Paketo's JVM memory calculator has headroom for Java microservices
+#    (1G is a cgroup ceiling, not pre-reserved RAM).
+services:
+  config-server:
+    environment:
+      THC_PORT: 8888
+      THC_PATH: /actuator/health
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+    healthcheck:
+      test: ["CMD", "/workspace/health-check"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  discovery-server:
+    environment:
+      THC_PORT: 8761
+      THC_PATH: /actuator/health
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+    healthcheck:
+      test: ["CMD", "/workspace/health-check"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+
+  customers-service:
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+  visits-service:
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+  vets-service:
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+  genai-service:
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+  api-gateway:
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+  admin-server:
+    deploy:
+      resources:
+        limits:
+          memory: 1G

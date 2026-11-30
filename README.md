@@ -31,33 +31,61 @@ You can tell Config Server to use your local Git repository by using `native` Sp
 `-Dspring.profiles.active=native -DGIT_REPO=/projects/spring-petclinic-microservices-config`
 
 ## Starting services locally with docker-compose
-In order to start entire infrastructure using Docker, you have to build images by executing
-``bash
-./mvnw clean install -P buildDocker
-``
-This requires `Docker` or `Docker desktop` to be installed and running.
 
-Alternatively you can also build all the images on `Podman`, which requires Podman or Podman Desktop to be installed and running.
+You can build the Docker images using either the project [Dockerfile](docker/Dockerfile) or Spring Boot's built-in [Cloud Native Buildpacks](https://docs.spring.io/spring-boot/maven-plugin/build-image.html) support (Paketo). Both require `Docker` (or `Docker Desktop`) to be installed and running.
+
+### Option 1: Building images with Dockerfile
+
+Build all microservice images using the `buildDocker` Maven profile:
+```bash
+./mvnw clean install -P buildDocker
+```
+
+Alternatively you can also build all the images on `Podman`, which requires Podman or Podman Desktop to be installed and running:
 ```bash
 ./mvnw clean install -PbuildDocker -Dcontainer.executable=podman
 ```
-By default, the Docker OCI image is build for an `linux/amd64` platform.
-For other architectures, you could change it by using the `-Dcontainer.platform` maven command line argument.
-For instance, if you target container images for an Apple M2, you could use the command line with the `linux/arm64` architecture:
+By default, the Docker OCI image is built for the `linux/amd64` platform.
+For other architectures, you can change it by using the `-Dcontainer.platform` Maven command line argument.
+For instance, if you target container images for Apple Silicon (M1/M2/M3/M4), you can use the `linux/arm64` architecture:
 ```bash
 ./mvnw clean install -P buildDocker -Dcontainer.platform="linux/arm64"
 ```
 
-Once images are ready, you can start them with a single command
-`docker compose up` or `podman-compose up`. 
+Once images are ready, you can start them with a single command:
+```bash
+docker compose up
+```
+(or `podman-compose up`).
+
+The `main` branch Dockerfile uses Eclipse Temurin with Java 17 as its Docker base image.
+
+### Option 2: Building images with Cloud Native Buildpacks (Paketo)
+
+Build all microservice images using Spring Boot's Paketo Buildpacks integration via the `buildImage` Maven profile (or directly via `./mvnw spring-boot:build-image`):
+```bash
+./mvnw clean install -PbuildImage
+```
+
+You can also build a single microservice image directly:
+```bash
+./mvnw spring-boot:build-image -pl spring-petclinic-config-server
+```
+
+Because Paketo's minimal runtime images do not include `curl` and rely on Paketo's JVM memory calculator, start the stack with the [`docker-compose.buildpacks.yml`](docker-compose.buildpacks.yml) override file:
+```bash
+docker compose -f docker-compose.yml -f docker-compose.buildpacks.yml up
+```
+
+This override switches the `config-server` and `discovery-server` healthchecks to Paketo's `health-checker` binary (`/workspace/health-check` hitting `/actuator/health`) and raises the container memory limit to `1G` for the Java microservices.
+
+### Startup order and tips
 
 Containers startup order is coordinated with the `service_healthy` condition of the Docker Compose [depends-on](https://github.com/compose-spec/compose-spec/blob/main/spec.md#depends_on) expression 
 and the [healthcheck](https://github.com/compose-spec/compose-spec/blob/main/spec.md#healthcheck) of the service containers. 
 After starting services, it takes a while for API Gateway to be in sync with service registry,
 so don't be scared of initial Spring Cloud Gateway timeouts. You can track services availability using Eureka dashboard
 available by default at http://localhost:8761.
-
-The `main` branch uses an Eclipse Temurin with Java 17 as Docker base image.
 
 *NOTE: Under MacOSX or Windows, make sure that the Docker VM has enough memory to run the microservices. The default settings
 are usually not enough and make the `docker-compose up` painfully slow.*
