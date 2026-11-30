@@ -94,6 +94,15 @@ helm install petclinic ./charts/petclinic -n petclinic --create-namespace \
   --set mysql.enabled=true --set-string mysql.password=123456,mysql.rootPassword=654321
 ```
 
+With genai-service, its OpenAI key in a Secret created from `$OPENAI_API_KEY`:
+
+```sh
+kubectl create namespace petclinic
+kubectl create secret generic my-openai -n petclinic --from-literal=OPENAI_API_KEY="$OPENAI_API_KEY"
+helm install petclinic ./charts/petclinic -n petclinic \
+  --set services.genaiService.enabled=true --set genai.existingSecret=my-openai
+```
+
 With the whole `docker-compose.yml`:
 
 ```yaml
@@ -139,9 +148,8 @@ kubectl get pv | grep petclinic/data-mysql-0   # with Retain: kubectl delete pv 
   a node with `replicas` of 2 or more.
 - **Pods are added and removed slowly.** Eureka and its clients cache the list of pods, up to
   95 seconds: the gateway only sends requests to a new pod after that, and goes on sending
-  some to a stopped one. A stopped pod therefore leaves Eureka, then keeps serving for
-  100 seconds (30 for api-gateway) before it stops: a rollout or a scale down loses no
-  request, but each old pod takes almost two minutes to end.
+  some to a stopped one, where they fail. A rollout or a scale down therefore loses
+  requests for up to 95 seconds: all of them with a single pod, a part with 2 or more.
 - **Not protected.** Like PetClinic itself: no login, not even on Eureka, admin-server and
   Grafana. Only expose api-gateway.
 
