@@ -21,7 +21,8 @@ jobs:
       - uses: azure/setup-helm@v4.3.0
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.x"
+          # yamale, installed by chart-testing-action, still uses ast.Num, removed in Python 3.14
+          python-version: "3.13"
       - uses: helm/chart-testing-action@v2.7.0
       - name: Lint (Chart.yaml, YAML, helm lint)
         run: ct lint --target-branch main --chart-dirs charts --check-version-increment=false --validate-maintainers=false
