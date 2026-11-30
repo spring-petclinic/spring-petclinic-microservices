@@ -243,5 +243,5 @@ The pull requests are linted by chart-testing, and the chart is installed on a k
 and checked with `helm test` (`.github/workflows/helm-kind-test.yml`). To lint it locally:
 
 ```sh
-cd ../.. && docker run --rm -v "$PWD":/repo -w /repo quay.io/helmpack/chart-testing:v3.12.0 ct lint --config ct.yaml
+cd ../.. && docker run --rm -v "$PWD":/repo -w /repo quay.io/helmpack/chart-testing:v3.12.0 ct lint --target-branch main --chart-dirs charts --check-version-increment=false --validate-maintainers=false
 ```
