@@ -17,14 +17,6 @@
 {{- $waitFor = append $waitFor "customersService" }}
 {{- end }}
 {{- include "petclinic.validate" (dict "root" $ "key" $key "service" $service "waitFor" $waitFor) }}
-{{- /* Seconds a stopped pod keeps serving before Spring stops: see the preStop hook. The
-gateway, reached through its Service, is dropped by the ingress controller within seconds.
-The others are reached through Eureka, whose caches and the ones of the load balancer of
-its clients keep a stopped pod up to 95 seconds. The singletons are not drained. */}}
-{{- $drain := ternary 30 100 (eq $key "apiGateway") }}
-{{- if $service.singleton }}
-{{- $drain = 0 }}
-{{- end }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -48,10 +40,6 @@ spec:
       {{- with $.Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- if $drain }}
-      # The drain, then the 30 seconds of the graceful shutdown of Spring
-      terminationGracePeriodSeconds: {{ add $drain 40 }}
       {{- end }}
       {{- with $.Values.podSecurityContext }}
       securityContext:
@@ -219,26 +207,6 @@ spec:
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 6
-          {{- if $drain }}
-          # Leaves Eureka, then keeps serving the requests sent by the gateway until it knows.
-          # On SIGTERM, Spring unregisters the pod and finishes the requests in progress. The
-          # sleep also runs when the actuators do not answer, curl failing.
-          lifecycle:
-            preStop:
-              exec:
-                command:
-                  - sh
-                  - -c
-                  {{- if $service.actuator }}
-                  - >-
-                    curl -s -m 5 -o /dev/null -X POST -H 'Content-Type: application/json'
-                    -d '{"status":"OUT_OF_SERVICE"}'
-                    http://localhost:{{ $.Values.managementPort }}/actuator/serviceregistry;
-                    sleep {{ $drain }}
-                  {{- else }}
-                  - sleep {{ $drain }}
-                  {{- end }}
-          {{- end }}
           resources:
             {{- toYaml $service.resources | nindent 12 }}
           volumeMounts:
