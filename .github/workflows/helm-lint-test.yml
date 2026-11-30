@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - charts/**
+      - docker/grafana/**
       - .github/workflows/helm-lint-test.yml
 
 permissions:
@@ -24,6 +25,13 @@ jobs:
       - uses: helm/chart-testing-action@v2.7.0
       - name: Lint (Chart.yaml, YAML, helm lint)
         run: ct lint --target-branch main --chart-dirs charts --check-version-increment=false --validate-maintainers=false
+      - name: Grafana files identical to docker/grafana
+        # Copies, not symlinks: they work on Windows and in the packaged chart
+        run: |
+          diff docker/grafana/grafana.ini charts/petclinic/files/grafana/grafana.ini
+          diff docker/grafana/dashboards/grafana-petclinic-dashboard.json charts/petclinic/files/grafana/grafana-petclinic-dashboard.json
+          diff docker/grafana/provisioning/dashboards/all.yml charts/petclinic/files/grafana/dashboards.yml
+          diff docker/grafana/provisioning/datasources/all.yml charts/petclinic/files/grafana/datasources.yml
       - name: Unit tests
         run: docker run --rm -v "$PWD/charts/petclinic":/apps helmunittest/helm-unittest:3.19.0-1.0.3 .
       - name: README generated from README.md.gotmpl
