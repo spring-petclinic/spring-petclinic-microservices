@@ -19,6 +19,9 @@ jobs:
           # chart-testing compares the charts with the target branch
           fetch-depth: 0
       - uses: azure/setup-helm@v4.3.0
+        with:
+          # helm plugin install --verify=false, below, only exists since Helm 4
+          version: v4.3.2
       - uses: actions/setup-python@v5
         with:
           # yamale, installed by chart-testing-action, still uses ast.Num, removed in Python 3.14
@@ -34,7 +37,12 @@ jobs:
           diff docker/grafana/provisioning/dashboards/all.yml charts/petclinic/files/grafana/dashboards.yml
           diff docker/grafana/provisioning/datasources/all.yml charts/petclinic/files/grafana/datasources.yml
       - name: Unit tests
-        run: docker run --rm -v "$PWD/charts/petclinic":/apps helmunittest/helm-unittest:3.19.0-1.0.3 .
+        # Not the helmunittest/helm-unittest image: its user (UID 1000) cannot write
+        # tests/__snapshot__ in the workspace of the runner (UID 1001).
+        # --verify=false: a plugin installed from Git has no signature to verify.
+        run: |
+          helm plugin install https://github.com/helm-unittest/helm-unittest --version v1.0.3 --verify=false
+          helm unittest charts/petclinic
       - name: README generated from README.md.gotmpl
         run: |
           docker run --rm -v "$PWD/charts/petclinic":/helm-docs jnorwood/helm-docs:v1.14.2
