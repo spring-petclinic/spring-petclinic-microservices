@@ -7,10 +7,11 @@ services:
         limits:
           memory: 512M
     healthcheck:
-      test: ["CMD", "curl", "-I", "http://config-server:8888"]
+      test: ["CMD", "curl", "-fsS", "http://localhost:8888"]
       interval: 5s
       timeout: 5s
       retries: 10
+      start_period: 30s
     ports:
      - 8888:8888
 
@@ -22,10 +23,11 @@ services:
         limits:
           memory: 512M
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://discovery-server:8761"]
+      test: ["CMD", "curl", "-fsS", "http://localhost:8761/actuator/health"]
       interval: 5s
       timeout: 3s
       retries: 10
+      start_period: 30s
     depends_on:
       config-server:
         condition: service_healthy
