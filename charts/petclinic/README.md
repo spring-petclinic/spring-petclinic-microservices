@@ -279,7 +279,7 @@ mysql:
 | mysql.username | string | `"petclinic"` | User of the services. It must have all the privileges on the `petclinic` database, whose name is set in the images. |
 | podSecurityContext | object | `{"runAsGroup":1000,"runAsNonRoot":true,"runAsUser":1000,"seccompProfile":{"type":"RuntimeDefault"}}` | Security context of the PetClinic pods. Set it to `null` to remove it from every pod, including the optional components, and let the platform choose the user. |
 | prometheus.enabled | bool | `false` | Whether Prometheus (prometheus-server) is deployed, without persistence. |
-| prometheus.image | string | `"docker.io/prom/prometheus:v3.1.0"` | Image of Prometheus. |
+| prometheus.image | string | `"docker.io/prom/prometheus:v3.16.0"` | Image of Prometheus. |
 | prometheus.resources | object | `{"limits":{"memory":"256Mi"},"requests":{"cpu":"50m","memory":"256Mi"}}` | Resources of Prometheus. |
 | services | object | `{"adminServer":{},"apiGateway":{},"configServer":{},"customersService":{},"discoveryServer":{},"genaiService":{"enabled":false},"vetsService":{},"visitsService":{}}` | The services of docker-compose.yml, in camelCase: `vetsService` deploys vets-service. Their ports and dependencies are set by the images: they are not values. configServer and discoveryServer are only deployed in the `spring-cloud` mode. |
 | test.image | string | `"docker.io/curlimages/curl:8.17.0"` | Image used by `helm test`. |

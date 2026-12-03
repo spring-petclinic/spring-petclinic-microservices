@@ -156,7 +156,7 @@ prometheus:
   # persistence.
   enabled: false
   # prometheus.image -- Image of Prometheus.
-  image: docker.io/prom/prometheus:v3.1.0
+  image: docker.io/prom/prometheus:v3.16.0
   # prometheus.resources -- Resources of Prometheus.
   resources:
     requests:
