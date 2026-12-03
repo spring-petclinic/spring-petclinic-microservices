@@ -4,7 +4,11 @@ spring:
   profiles:
     active: production
   config:
-    import: optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888/},optional:classpath:/creds.yaml
+    import: optional:classpath:/creds.yaml
+  boot:
+    admin:
+      client:
+        enabled: false
   ai:
     chat:
       client:
@@ -32,5 +36,28 @@ logging:
 spring:
   config:
     activate:
+      on-profile: "!kubernetes"
+    import: optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888/}
+---
+spring:
+  config:
+    activate:
       on-profile: docker
     import: configserver:http://config-server:8888
+---
+spring:
+  config:
+    activate:
+      on-profile: kubernetes
+    import: optional:file:/config/application.yml,optional:file:/config/${spring.application.name}.yml
+  cloud:
+    config:
+      enabled: false
+  boot:
+    admin:
+      client:
+        enabled: true
+        auto-deregistration: true
+eureka:
+  client:
+    enabled: false
