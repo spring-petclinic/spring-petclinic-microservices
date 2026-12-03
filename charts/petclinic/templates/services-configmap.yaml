@@ -1,0 +1,27 @@
+{{- if include "petclinic.native" . }}
+{{- /* Read by the kubernetes profile of the images, instead of config-server: see _config.tpl */}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: petclinic-config
+  labels:
+    {{- include "petclinic.labels" (dict "root" . "name" "config") | nindent 4 }}
+data:
+  application.yml: |
+    {{- include "petclinic.config.shared" . | nindent 4 }}
+{{- range $key := include "petclinic.keys" . | fromYamlArray }}
+{{- $name := kebabcase $key }}
+{{- if include "petclinic.enabled" (dict "root" $ "key" $key) }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-config
+  labels:
+    {{- include "petclinic.labels" (dict "root" $ "name" $name) | nindent 4 }}
+data:
+  {{ $name }}.yml: |
+    {{- include "petclinic.config.service" (dict "root" $ "key" $key) | nindent 4 }}
+{{- end }}
+{{- end }}
+{{- end }}

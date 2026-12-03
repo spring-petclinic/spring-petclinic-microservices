@@ -24,17 +24,18 @@ tests:
         template: templates/mysql-svc.yaml
       - hasDocuments: { count: 1 }
         template: templates/mysql-statefulset.yaml
-      - contains: { path: "spec.template.spec.containers[0].env", content: { name: SPRING_PROFILES_ACTIVE, value: "docker,mysql" } }
+      - contains: { path: "spec.template.spec.containers[0].env", content: { name: SPRING_PROFILES_ACTIVE, value: "kubernetes,mysql" } }
         template: templates/services-deployment.yaml
         documentSelector: { path: metadata.name, value: vets-service }
-      - contains: { path: "spec.template.spec.containers[0].env", content: { name: SPRING_PROFILES_ACTIVE, value: docker } }
+      - contains: { path: "spec.template.spec.containers[0].env", content: { name: SPRING_PROFILES_ACTIVE, value: kubernetes } }
         template: templates/services-deployment.yaml
         documentSelector: { path: metadata.name, value: api-gateway }
   - it: makes visits-service wait for the tables of customers-service
     template: templates/services-deployment.yaml
     documentSelector: { path: metadata.name, value: visits-service }
     asserts:
-      - equal: { path: "spec.template.spec.initContainers[2].name", value: wait-for-customers-service }
+      - equal: { path: "spec.template.spec.initContainers[0].name", value: wait-for-customers-service }
+      - equal: { path: "spec.template.spec.initContainers[1].name", value: wait-for-mysql }
   - it: uses an existing server
     set:
       mysql.host: db.example.com
@@ -58,8 +59,8 @@ tests:
       mysql: { enabled: true, password: p, rootPassword: r }
     documentSelector: { path: metadata.name, value: vets-service }
     asserts:
-      - equal: { path: "spec.template.spec.initContainers[2].name", value: wait-for-mysql }
-      - matchRegex: { path: "spec.template.spec.initContainers[2].command[2]", pattern: "http://mysql:3306;" }
+      - equal: { path: "spec.template.spec.initContainers[0].name", value: wait-for-mysql }
+      - matchRegex: { path: "spec.template.spec.initContainers[0].command[2]", pattern: "http://mysql:3306;" }
       - notContains: { path: "spec.template.spec.containers[0].env", content: { name: SPRING_DATASOURCE_HIKARI_INITIALIZATION_FAIL_TIMEOUT, value: "180000" } }
   - it: waits for an external MySQL on its host and port
     template: templates/services-deployment.yaml
@@ -67,11 +68,11 @@ tests:
       mysql: { enabled: true, host: db.example.com, port: 3307, password: p }
     documentSelector: { path: metadata.name, value: customers-service }
     asserts:
-      - matchRegex: { path: "spec.template.spec.initContainers[2].command[2]", pattern: "http://db.example.com:3307;" }
+      - matchRegex: { path: "spec.template.spec.initContainers[0].command[2]", pattern: "http://db.example.com:3307;" }
   - it: does not wait for MySQL without it, nor in the services without database
     template: templates/services-deployment.yaml
     set:
       mysql: { enabled: true, password: p, rootPassword: r }
     documentSelector: { path: metadata.name, value: api-gateway }
     asserts:
-      - lengthEqual: { path: spec.template.spec.initContainers, count: 2 }
+      - notExists: { path: spec.template.spec.initContainers }

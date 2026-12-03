@@ -1,6 +1,6 @@
 apiVersion: v2
 name: petclinic
-description: Spring PetClinic Microservices on Kubernetes, with the architecture of its docker-compose.yml
+description: Spring PetClinic Microservices on Kubernetes, in kubernetes-native or spring-cloud mode
 type: application
 version: 0.1.0
 # Release of PetClinic the chart is tested with. The images default to latest (image.tag).

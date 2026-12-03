@@ -1,0 +1,8 @@
+# Linted by chart-testing, and installed on kind by .github/workflows/helm-kind-test.yml:
+# the spring-cloud mode, with config-server, which reads the configuration repository on
+# GitHub, Eureka and MySQL.
+mode: spring-cloud
+mysql:
+  enabled: true
+  password: petclinic
+  rootPassword: root

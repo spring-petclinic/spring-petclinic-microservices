@@ -1,0 +1,123 @@
+suite: kubernetes-native mode
+templates:
+  - templates/services-configmap.yaml
+  - templates/services-deployment.yaml
+tests:
+  - it: generates the shared configuration and one per service
+    template: templates/services-configmap.yaml
+    asserts:
+      - hasDocuments: { count: 6 }
+      - exists: { path: 'data["application.yml"]' }
+        documentIndex: 0
+      - exists: { path: 'data["vets-service.yml"]' }
+        documentSelector: { path: metadata.name, value: vets-service-config }
+  - it: has no ConfigMap in the spring-cloud mode
+    template: templates/services-configmap.yaml
+    set:
+      mode: spring-cloud
+    asserts:
+      - hasDocuments: { count: 0 }
+  - it: carries over the common configuration of the configuration repository
+    template: templates/services-configmap.yaml
+    documentSelector: { path: metadata.name, value: petclinic-config }
+    asserts:
+      - matchRegex: { path: 'data["application.yml"]', pattern: "shutdown: graceful" }
+      - matchRegex: { path: 'data["application.yml"]', pattern: "open-in-view: false" }
+      - matchRegex: { path: 'data["application.yml"]', pattern: "classpath\\*:db/hsqldb/schema.sql" }
+      - matchRegex: { path: 'data["application.yml"]', pattern: "on-profile: mysql\\n(.*\\n)+.*classpath\\*:db/mysql/schema.sql" }
+      - matchRegex: { path: 'data["application.yml"]', pattern: "on-profile: chaos-monkey" }
+      - matchRegex: { path: 'data["application.yml"]', pattern: "include: \"\\*\"" }
+      - notMatchRegex: { path: 'data["application.yml"]', pattern: "eureka|zipkin" }
+  - it: sends the traces to Zipkin
+    template: templates/services-configmap.yaml
+    set:
+      zipkin.enabled: true
+    documentSelector: { path: metadata.name, value: petclinic-config }
+    asserts:
+      - matchRegex: { path: 'data["application.yml"]', pattern: "zipkin:\\n\\s+endpoint: http://tracing-server:9411/api/v2/spans" }
+  - it: registers each pod in admin-server with its IP
+    template: templates/services-configmap.yaml
+    documentSelector: { path: metadata.name, value: petclinic-config }
+    asserts:
+      - matchRegex: { path: 'data["application.yml"]', pattern: "url: http://admin-server:9090" }
+      - matchRegex: { path: 'data["application.yml"]', pattern: "service-base-url: http://\\$\\{POD_IP\\}:\\$\\{server.port\\}" }
+      - matchRegex: { path: 'data["application.yml"]', pattern: "management-base-url: http://\\$\\{POD_IP\\}:\\$\\{management.server.port\\}" }
+  - it: does not register the services without admin-server
+    template: templates/services-configmap.yaml
+    set:
+      services.adminServer.enabled: false
+    documentSelector: { path: metadata.name, value: petclinic-config }
+    asserts:
+      - matchRegex: { path: 'data["application.yml"]', pattern: "client:\\n\\s+enabled: false" }
+      - notMatchRegex: { path: 'data["application.yml"]', pattern: "admin-server" }
+  - it: sets the port and the cache of vets-service
+    template: templates/services-configmap.yaml
+    documentSelector: { path: metadata.name, value: vets-service-config }
+    asserts:
+      - equal:
+          path: 'data["vets-service.yml"]'
+          value: |
+            server:
+              port: 8083
+            vets:
+              cache:
+                ttl: 60
+                heap-size: 100
+  - it: lets the gateway find the enabled services through their Kubernetes Service
+    template: templates/services-configmap.yaml
+    documentSelector: { path: metadata.name, value: api-gateway-config }
+    asserts:
+      - matchRegex: { path: 'data["api-gateway.yml"]', pattern: "port: 8080\\n\\s+compression:" }
+      - matchRegex: { path: 'data["api-gateway.yml"]', pattern: "basename: messages/messages" }
+      - matchRegex: { path: 'data["api-gateway.yml"]', pattern: "customers-service:\\n\\s+- uri: http://customers-service:8081" }
+      - matchRegex: { path: 'data["api-gateway.yml"]', pattern: "visits-service:\\n\\s+- uri: http://visits-service:8082" }
+      - matchRegex: { path: 'data["api-gateway.yml"]', pattern: "vets-service:\\n\\s+- uri: http://vets-service:8083" }
+      - notMatchRegex: { path: 'data["api-gateway.yml"]', pattern: "genai-service" }
+  - it: lets genai-service find customers-service and vets-service
+    template: templates/services-configmap.yaml
+    set:
+      services.genaiService.enabled: true
+      genai.openaiApiKey: k
+    asserts:
+      - matchRegex: { path: 'data["genai-service.yml"]', pattern: "customers-service:\\n\\s+- uri: http://customers-service:8081" }
+        documentSelector: { path: metadata.name, value: genai-service-config }
+      - matchRegex: { path: 'data["genai-service.yml"]', pattern: "vets-service:\\n\\s+- uri: http://vets-service:8083" }
+        documentSelector: { path: metadata.name, value: genai-service-config }
+      - matchRegex: { path: 'data["api-gateway.yml"]', pattern: "genai-service:\\n\\s+- uri: http://genai-service:8084" }
+        documentSelector: { path: metadata.name, value: api-gateway-config }
+  - it: lets the services register themselves in admin-server
+    template: templates/services-configmap.yaml
+    documentSelector: { path: metadata.name, value: admin-server-config }
+    asserts:
+      - matchRegex: { path: 'data["admin-server.yml"]', pattern: "discovery:\\n\\s+enabled: false" }
+  - it: mounts the shared and the specific configuration under /config
+    template: templates/services-deployment.yaml
+    documentSelector: { path: metadata.name, value: customers-service }
+    asserts:
+      - contains:
+          path: "spec.template.spec.containers[0].volumeMounts"
+          content: { name: config, mountPath: /config, readOnly: true }
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: config
+            projected:
+              sources:
+                - configMap: { name: petclinic-config }
+                - configMap: { name: customers-service-config }
+  - it: gives the IP of the pod to the services registered in admin-server
+    template: templates/services-deployment.yaml
+    asserts:
+      - contains:
+          path: "spec.template.spec.containers[0].env"
+          content: { name: POD_IP, valueFrom: { fieldRef: { fieldPath: status.podIP } } }
+        documentSelector: { path: metadata.name, value: api-gateway }
+      - notContains:
+          path: "spec.template.spec.containers[0].env"
+          content: { name: POD_IP, valueFrom: { fieldRef: { fieldPath: status.podIP } } }
+        documentSelector: { path: metadata.name, value: admin-server }
+  - it: replaces the pods of a service when its configuration changes
+    template: templates/services-deployment.yaml
+    documentSelector: { path: metadata.name, value: vets-service }
+    asserts:
+      - matchRegex: { path: 'spec.template.metadata.annotations["checksum/config"]', pattern: "^[0-9a-f]{64}$" }

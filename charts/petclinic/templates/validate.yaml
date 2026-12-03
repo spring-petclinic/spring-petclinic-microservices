@@ -14,3 +14,7 @@
 {{- if and .Values.grafana.enabled (not .Values.prometheus.enabled) }}
 {{- fail "grafana.enabled requires prometheus.enabled: the data source of the dashboard" }}
 {{- end }}
+{{- /* It would be silently ignored: the configuration is in the ConfigMaps of the chart */}}
+{{- if and (include "petclinic.native" .) (or .Values.configRepository.uri .Values.configRepository.label) }}
+{{- fail "configRepository is only read by config-server, which the kubernetes-native mode does not deploy: set mode=spring-cloud, or remove configRepository" }}
+{{- end }}

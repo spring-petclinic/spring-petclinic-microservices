@@ -1,0 +1,89 @@
+suite: spring-cloud mode
+templates:
+  - templates/services-deployment.yaml
+  - templates/services-svc.yaml
+  - templates/services-metrics-svc.yaml
+set:
+  mode: spring-cloud
+tests:
+  - it: deploys the services of docker-compose.yml, without genai-service
+    templates: [templates/services-deployment.yaml, templates/services-svc.yaml]
+    asserts:
+      - hasDocuments: { count: 7 }
+  - it: uses the docker profile, without the configuration of the kubernetes-native mode
+    template: templates/services-deployment.yaml
+    documentSelector: { path: metadata.name, value: vets-service }
+    asserts:
+      - contains: { path: "spec.template.spec.containers[0].env", content: { name: SPRING_PROFILES_ACTIVE, value: docker } }
+      - notExists: { path: spec.template.metadata.annotations }
+      - notContains: { path: "spec.template.spec.containers[0].volumeMounts", content: { name: config, mountPath: /config, readOnly: true } }
+      - notContains: { path: "spec.template.spec.containers[0].env", content: { name: POD_IP, valueFrom: { fieldRef: { fieldPath: status.podIP } } } }
+  - it: pins the images, also in the init containers
+    template: templates/services-deployment.yaml
+    set:
+      image.tag: 4.1.2
+    documentSelector: { path: metadata.name, value: api-gateway }
+    asserts:
+      - equal: { path: "spec.template.spec.initContainers[0].image", value: "docker.io/springcommunity/spring-petclinic-api-gateway:4.1.2" }
+  - it: waits for nothing before config-server
+    template: templates/services-deployment.yaml
+    documentSelector: { path: metadata.name, value: config-server }
+    asserts:
+      - notExists: { path: spec.template.spec.initContainers }
+  - it: waits for config-server and discovery-server before the gateway
+    template: templates/services-deployment.yaml
+    documentSelector: { path: metadata.name, value: api-gateway }
+    asserts:
+      - equal: { path: "spec.template.spec.initContainers[0].name", value: wait-for-config-server }
+      - equal: { path: "spec.template.spec.initContainers[1].name", value: wait-for-discovery-server }
+  - it: has no metrics Service without actuators
+    template: templates/services-metrics-svc.yaml
+    asserts:
+      - hasDocuments: { count: 6 }
+      - notEqual: { path: metadata.name, value: config-server-metrics }
+  - it: pins the configuration repository
+    template: templates/services-deployment.yaml
+    set:
+      configRepository.label: abc
+    documentSelector: { path: metadata.name, value: config-server }
+    asserts:
+      - contains: { path: "spec.template.spec.containers[0].env", content: { name: SPRING_CLOUD_CONFIG_SERVER_GIT_DEFAULT_LABEL, value: abc } }
+  - it: always runs one pod of the singletons
+    template: templates/services-deployment.yaml
+    set:
+      defaults.replicas: 3
+      services.discoveryServer.replicas: 2
+    asserts:
+      - equal: { path: spec.replicas, value: 1 }
+        documentSelector: { path: metadata.name, value: discovery-server }
+      - equal: { path: spec.replicas, value: 1 }
+        documentSelector: { path: metadata.name, value: config-server }
+      - equal: { path: spec.replicas, value: 1 }
+        documentSelector: { path: metadata.name, value: admin-server }
+  - it: refuses to wait for a disabled service
+    template: templates/services-deployment.yaml
+    set:
+      services.discoveryServer.enabled: false
+    asserts:
+      - failedTemplate: { errorPattern: "would wait forever for discoveryServer" }
+  - it: makes config-server ready only when it serves the configuration
+    template: templates/services-deployment.yaml
+    documentSelector: { path: metadata.name, value: config-server }
+    asserts:
+      - equal: { path: "spec.template.spec.containers[0].readinessProbe.httpGet", value: { path: /application/default, port: http } }
+      - exists: { path: "spec.template.spec.containers[0].livenessProbe.tcpSocket" }
+      - exists: { path: "spec.template.spec.containers[0].startupProbe.tcpSocket" }
+      - contains: { path: "spec.template.spec.containers[0].env", content: { name: SPRING_CLOUD_CONFIG_SERVER_GIT_REFRESH_RATE, value: "60" } }
+  - it: uses MySQL with the mysql profile, after config-server and discovery-server
+    template: templates/services-deployment.yaml
+    set:
+      mysql: { enabled: true, password: p, rootPassword: r }
+    asserts:
+      - contains: { path: "spec.template.spec.containers[0].env", content: { name: SPRING_PROFILES_ACTIVE, value: "docker,mysql" } }
+        documentSelector: { path: metadata.name, value: vets-service }
+      - equal: { path: "spec.template.spec.initContainers[2].name", value: wait-for-mysql }
+        documentSelector: { path: metadata.name, value: vets-service }
+      - equal: { path: "spec.template.spec.initContainers[2].name", value: wait-for-customers-service }
+        documentSelector: { path: metadata.name, value: visits-service }
+      - lengthEqual: { path: spec.template.spec.initContainers, count: 2 }
+        documentSelector: { path: metadata.name, value: api-gateway }

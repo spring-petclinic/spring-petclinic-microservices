@@ -1,5 +1,6 @@
 # Linted by chart-testing, and installed on kind by .github/workflows/helm-kind-test.yml:
-# the whole docker-compose.yml, with MySQL and several pods.
+# the kubernetes-native mode with the whole docker-compose.yml, MySQL and several pods,
+# each of them registered in admin-server (checked by helm test).
 defaults:
   replicas: 2
 services:
