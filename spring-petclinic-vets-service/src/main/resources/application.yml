@@ -1,12 +1,20 @@
 spring:
   application:
     name: vets-service
-  config:
-    import: optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888/}
+  boot:
+    admin:
+      client:
+        enabled: false
   cache:
     cache-names: vets
   profiles:
     active: production
+---
+spring:
+  config:
+    activate:
+      on-profile: "!kubernetes"
+    import: optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888/}
 
 ---
 spring:
@@ -14,3 +22,20 @@ spring:
     activate:
       on-profile: docker
     import: configserver:http://config-server:8888
+---
+spring:
+  config:
+    activate:
+      on-profile: kubernetes
+    import: optional:file:/config/application.yml,optional:file:/config/${spring.application.name}.yml
+  cloud:
+    config:
+      enabled: false
+  boot:
+    admin:
+      client:
+        enabled: true
+        auto-deregistration: true
+eureka:
+  client:
+    enabled: false

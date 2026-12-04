@@ -1,7 +1,11 @@
 spring:
   application:
     name: admin-server
+---
+spring:
   config:
+    activate:
+      on-profile: "!kubernetes"
     import: optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888/}
 
 
@@ -11,3 +15,15 @@ spring:
     activate:
       on-profile: docker
     import: configserver:http://config-server:8888
+---
+spring:
+  config:
+    activate:
+      on-profile: kubernetes
+    import: optional:file:/config/application.yml,optional:file:/config/${spring.application.name}.yml
+  cloud:
+    config:
+      enabled: false
+eureka:
+  client:
+    enabled: false
