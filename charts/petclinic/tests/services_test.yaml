@@ -21,11 +21,11 @@ tests:
   - it: pins the images
     template: templates/services-deployment.yaml
     set:
-      image.tag: 4.1.2
+      image.tag: 4.2.0
       image.pullPolicy: IfNotPresent
     documentSelector: { path: metadata.name, value: api-gateway }
     asserts:
-      - equal: { path: "spec.template.spec.containers[0].image", value: "docker.io/springcommunity/spring-petclinic-api-gateway:4.1.2" }
+      - equal: { path: "spec.template.spec.containers[0].image", value: "docker.io/springcommunity/spring-petclinic-api-gateway:4.2.0" }
       - equal: { path: "spec.template.spec.containers[0].imagePullPolicy", value: IfNotPresent }
   - it: waits for nothing before the gateway
     template: templates/services-deployment.yaml

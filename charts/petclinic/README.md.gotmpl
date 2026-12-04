@@ -6,7 +6,8 @@
 
 The chart moves the containers of `docker-compose.yml` into a cluster, in one of two modes,
 chosen by `mode`. Both use the published images, unmodified: `latest` by default, like
-`docker-compose.yml`. The chart requires PetClinic 4 (Spring Boot 4).
+`docker-compose.yml`. The `kubernetes-native` mode requires PetClinic 4.2.0 or later; the
+`spring-cloud` mode requires PetClinic 4.0.0 or later (Spring Boot 4).
 
 ### `kubernetes-native` mode (default)
 
@@ -100,7 +101,7 @@ With a pinned release of PetClinic, instead of `latest`:
 
 ```yaml
 image:
-  tag: 4.1.2
+  tag: {{ .AppVersion }}
 ```
 
 With `latest`, the pods only pull a new release when they are recreated:

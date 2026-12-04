@@ -14,8 +14,8 @@ image:
   # image.repositoryPrefix -- Prefix of the image names, followed by the name of the service.
   repositoryPrefix: springcommunity/spring-petclinic-
   # image.tag -- Tag of the PetClinic images, common to all the services: `latest`, like
-  # docker-compose.yml, or a release such as `4.1.2` to pin it. The chart requires Spring
-  # Boot 4, i.e. 4.0.0 or later.
+  # docker-compose.yml, or a release such as `4.2.0` to pin it. Requires 4.2.0 or later in
+  # the `kubernetes-native` mode, and 4.0.0 or later (Spring Boot 4) in the `spring-cloud` mode.
   tag: latest
   # image.pullPolicy -- Pull policy of the PetClinic images. When empty, the one of
   # Kubernetes: `Always` for `latest`, `IfNotPresent` for the other tags.

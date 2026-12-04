@@ -18,3 +18,8 @@
 {{- if and (include "petclinic.native" .) (or .Values.configRepository.uri .Values.configRepository.label) }}
 {{- fail "configRepository is only read by config-server, which the kubernetes-native mode does not deploy: set mode=spring-cloud, or remove configRepository" }}
 {{- end }}
+{{- /* The kubernetes-native mode relies on the kubernetes profile and SBA client added in 4.2.0 */}}
+{{- $tag := toString .Values.image.tag }}
+{{- if and (include "petclinic.native" .) (regexMatch "^v?(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(\\.(0|[1-9][0-9]*))?(-[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?(\\+[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$" $tag) (semverCompare "<4.2.0-0" $tag) }}
+{{- fail (printf "image.tag=%s does not support the kubernetes-native mode (requires 4.2.0 or later): set mode=spring-cloud, or use 4.2.0 or later" $tag) }}
+{{- end }}

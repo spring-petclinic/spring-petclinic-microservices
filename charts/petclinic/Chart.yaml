@@ -4,7 +4,7 @@ description: Spring PetClinic Microservices on Kubernetes, in kubernetes-native 
 type: application
 version: 0.1.0
 # Release of PetClinic the chart is tested with. The images default to latest (image.tag).
-appVersion: "4.1.2"
+appVersion: "4.2.0"
 home: https://github.com/spring-petclinic/spring-petclinic-microservices
 icon: https://raw.githubusercontent.com/spring-petclinic/spring-petclinic-microservices/main/spring-petclinic-api-gateway/src/main/resources/static/images/pets.png
 sources:

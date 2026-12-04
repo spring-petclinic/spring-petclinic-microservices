@@ -2,11 +2,12 @@
 
 Spring PetClinic Microservices on Kubernetes, in kubernetes-native or spring-cloud mode.
 
-![Version: 0.1.0](https://img.shields.io/badge/Version-0.1.0-informational?style=flat-square) ![AppVersion: 4.1.2](https://img.shields.io/badge/AppVersion-4.1.2-informational?style=flat-square)
+![Version: 0.1.0](https://img.shields.io/badge/Version-0.1.0-informational?style=flat-square) ![AppVersion: 4.2.0](https://img.shields.io/badge/AppVersion-4.2.0-informational?style=flat-square)
 
 The chart moves the containers of `docker-compose.yml` into a cluster, in one of two modes,
 chosen by `mode`. Both use the published images, unmodified: `latest` by default, like
-`docker-compose.yml`. The chart requires PetClinic 4 (Spring Boot 4).
+`docker-compose.yml`. The `kubernetes-native` mode requires PetClinic 4.2.0 or later; the
+`spring-cloud` mode requires PetClinic 4.0.0 or later (Spring Boot 4).
 
 ### `kubernetes-native` mode (default)
 
@@ -100,7 +101,7 @@ With a pinned release of PetClinic, instead of `latest`:
 
 ```yaml
 image:
-  tag: 4.1.2
+  tag: 4.2.0
 ```
 
 With `latest`, the pods only pull a new release when they are recreated:
@@ -256,7 +257,7 @@ mysql:
 | image.pullPolicy | string | `""` | Pull policy of the PetClinic images. When empty, the one of Kubernetes: `Always` for `latest`, `IfNotPresent` for the other tags. |
 | image.registry | string | `"docker.io"` | Registry that hosts the PetClinic images. |
 | image.repositoryPrefix | string | `"springcommunity/spring-petclinic-"` | Prefix of the image names, followed by the name of the service. |
-| image.tag | string | `"latest"` | Tag of the PetClinic images, common to all the services: `latest`, like docker-compose.yml, or a release such as `4.1.2` to pin it. The chart requires Spring Boot 4, i.e. 4.0.0 or later. |
+| image.tag | string | `"latest"` | Tag of the PetClinic images, common to all the services: `latest`, like docker-compose.yml, or a release such as `4.2.0` to pin it. Requires 4.2.0 or later in the `kubernetes-native` mode, and 4.0.0 or later (Spring Boot 4) in the `spring-cloud` mode. |
 | imagePullSecrets | list | `[]` | Secrets used to pull the images, e.g. `[{name: my-registry}]`. |
 | ingress.annotations | object | `{}` | Annotations of the Ingress. |
 | ingress.className | string | `""` | Class of the Ingress. Defaults to the one of the cluster. |
