@@ -2,7 +2,7 @@
 
 Spring PetClinic Microservices on Kubernetes, in kubernetes-native or spring-cloud mode.
 
-![Version: 0.1.0](https://img.shields.io/badge/Version-0.1.0-informational?style=flat-square) ![AppVersion: 4.2.0](https://img.shields.io/badge/AppVersion-4.2.0-informational?style=flat-square)
+![Version: 0.2.0](https://img.shields.io/badge/Version-0.2.0-informational?style=flat-square) ![AppVersion: 4.2.0](https://img.shields.io/badge/AppVersion-4.2.0-informational?style=flat-square)
 
 The chart moves the containers of `docker-compose.yml` into a cluster, in one of two modes,
 chosen by `mode`. Both use the published images, unmodified: `latest` by default, like
