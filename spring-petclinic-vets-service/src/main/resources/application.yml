@@ -36,6 +36,10 @@ spring:
       client:
         enabled: true
         auto-deregistration: true
+        instance:
+          # The host name of a pod is only known by its own /etc/hosts: admin-server
+          # could not resolve it. The IP of the pod is reachable from the cluster.
+          service-host-type: IP
 eureka:
   client:
     enabled: false
