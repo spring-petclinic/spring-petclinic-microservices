@@ -1,1 +1,2 @@
-# Linted by chart-testing: the default values of the chart.
+# Linted by chart-testing, and installed on kind by .github/workflows/helm-kind-test.yml:
+# the default values of the chart, in the kubernetes-native mode.

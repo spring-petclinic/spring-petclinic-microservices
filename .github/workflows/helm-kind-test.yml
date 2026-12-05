@@ -1,7 +1,9 @@
 name: Install the Helm chart on kind
 
 # Installs the chart on a kind cluster, under the restricted Pod Security Standard, then
-# checks it through the gateway with `helm test`.
+# checks it through the gateway with `helm test`: three times in the kubernetes-native mode,
+# the default, and once in the spring-cloud mode. In the kubernetes-native mode, `helm test`
+# also checks that each pod is registered in admin-server.
 on:
   pull_request:
     paths:
@@ -28,6 +30,7 @@ jobs:
           - ci/default-values.yaml
           - ci/mysql-values.yaml
           - ci/replicated-values.yaml
+          - ci/spring-cloud-values.yaml
     name: install-test (${{ matrix.values }})
     env:
       NAMESPACE: petclinic

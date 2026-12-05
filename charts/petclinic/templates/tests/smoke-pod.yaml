@@ -32,7 +32,8 @@ spec:
         - -ec
         - |
           url=http://api-gateway:{{ include "petclinic.port" (dict "root" . "key" "apiGateway") }}
-          # The gateway takes up to a minute to find the services in Eureka
+          # The gateway takes up to a minute to find the services in Eureka, in the
+          # spring-cloud mode
           get() { echo "GET $1" >&2; curl -sSf -m 20 --retry 24 --retry-delay 5 --retry-all-errors "$url$1"; }
           get / | grep -qi "<html"
           {{- if include "petclinic.enabled" (dict "root" . "key" "vetsService") }}
@@ -68,4 +69,23 @@ spec:
             echo "GET $path $code"
             [ "$code" = 404 ]
           done
+          {{- if and (include "petclinic.native" .) (include "petclinic.enabled" (dict "root" . "key" "adminServer")) }}
+          # Each pod registers itself in admin-server: as many instances UP as pods
+          admin=http://admin-server:{{ include "petclinic.port" (dict "root" . "key" "adminServer") }}
+          up() {
+            for i in $(seq 36); do
+              n=$(curl -s -m 10 -H 'Accept: application/json' "$admin/instances?name=$1" | grep -o '"statusInfo":{"status":"UP"' | wc -l)
+              [ "$n" -eq "$2" ] && break
+              sleep 5
+            done
+            echo "admin-server: $n of the $2 pods of $1 UP"
+            [ "$n" -eq "$2" ]
+          }
+          {{- range $key := list "apiGateway" "customersService" "visitsService" "vetsService" "genaiService" }}
+          {{- $service := include "petclinic.service" (dict "root" $ "key" $key) | fromYaml }}
+          {{- if $service.enabled }}
+          up {{ kebabcase $key }} {{ $service.replicas }}
+          {{- end }}
+          {{- end }}
+          {{- end }}
 {{- end }}

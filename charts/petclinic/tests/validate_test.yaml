@@ -41,6 +41,78 @@ tests:
       prometheus.enabled: true
     asserts:
       - notFailedTemplate: {}
+  - it: refuses a configuration repository in the kubernetes-native mode
+    template: templates/validate.yaml
+    set:
+      configRepository.uri: https://example.com/config.git
+    asserts:
+      - failedTemplate: { errorPattern: "configRepository is only read by config-server" }
+  - it: refuses a label of the configuration repository in the kubernetes-native mode
+    template: templates/validate.yaml
+    set:
+      configRepository.label: abc
+    asserts:
+      - failedTemplate: { errorPattern: "set mode=spring-cloud" }
+  - it: accepts a configuration repository in the spring-cloud mode
+    template: templates/validate.yaml
+    set:
+      mode: spring-cloud
+      configRepository.uri: https://example.com/config.git
+      configRepository.label: abc
+    asserts:
+      - notFailedTemplate: {}
+  - it: refuses pre-4.2.0 release tags in the kubernetes-native mode
+    template: templates/validate.yaml
+    set:
+      image.tag: 4.1.2
+    asserts:
+      - failedTemplate: { errorPattern: "image.tag=4.1.2 does not support the kubernetes-native mode.*set mode=spring-cloud" }
+  - it: refuses v-prefixed pre-4.2.0 release tags in the kubernetes-native mode
+    template: templates/validate.yaml
+    set:
+      image.tag: v4.0.0
+    asserts:
+      - failedTemplate: { errorPattern: "image.tag=v4.0.0 does not support the kubernetes-native mode" }
+  - it: accepts 4.2.0 in the kubernetes-native mode
+    template: templates/validate.yaml
+    set:
+      image.tag: 4.2.0
+    asserts:
+      - notFailedTemplate: {}
+  - it: accepts pre-releases of 4.2.0 in the kubernetes-native mode
+    template: templates/validate.yaml
+    set:
+      image.tag: 4.2.0-SNAPSHOT
+    asserts:
+      - notFailedTemplate: {}
+  - it: accepts non-semver image tags in the kubernetes-native mode
+    template: templates/validate.yaml
+    set:
+      image.tag: custom_build
+    asserts:
+      - notFailedTemplate: {}
+  - it: accepts pre-4.2.0 release tags in the spring-cloud mode
+    template: templates/validate.yaml
+    set:
+      mode: spring-cloud
+      image.tag: 4.1.2
+    asserts:
+      - notFailedTemplate: {}
+  - it: checks each pod in admin-server in the kubernetes-native mode
+    template: templates/tests/smoke-pod.yaml
+    set:
+      defaults.replicas: 2
+      mysql: { enabled: true, password: p, rootPassword: r }
+    asserts:
+      - matchRegex: { path: "spec.containers[0].command[2]", pattern: "up api-gateway 2\\n" }
+      - matchRegex: { path: "spec.containers[0].command[2]", pattern: "up vets-service 2\\n" }
+      - notMatchRegex: { path: "spec.containers[0].command[2]", pattern: "up genai-service" }
+  - it: does not check admin-server in the spring-cloud mode, where it uses Eureka
+    template: templates/tests/smoke-pod.yaml
+    set:
+      mode: spring-cloud
+    asserts:
+      - notMatchRegex: { path: "spec.containers[0].command[2]", pattern: "admin-server" }
   - it: does not store the OpenAI key while genai-service is disabled
     template: templates/genai-secret.yaml
     set:
