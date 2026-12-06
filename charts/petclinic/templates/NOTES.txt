@@ -1,6 +1,11 @@
 {{- $gateway := include "petclinic.enabled" (dict "root" . "key" "apiGateway") -}}
-PetClinic ({{ .Values.image.tag }}) is starting: config-server, then discovery-server, then the others.
-It takes a few minutes.
+{{- if include "petclinic.native" . -}}
+PetClinic ({{ .Values.image.tag }}) is starting, in the kubernetes-native mode: without config-server
+and discovery-server, its configuration in ConfigMaps. It takes a few minutes.
+{{- else -}}
+PetClinic ({{ .Values.image.tag }}) is starting, in the spring-cloud mode: config-server, then
+discovery-server, then the others. It takes a few minutes.
+{{- end }}
 
   kubectl get pods -n {{ .Release.Namespace }}
 {{- if $gateway }}

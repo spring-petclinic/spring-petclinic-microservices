@@ -21,11 +21,12 @@ helm.sh/chart: {{ printf "%s-%s" .root.Chart.Name .root.Chart.Version | replace 
 What the images and the configuration repository set, which the values do not change:
 the port of each service, the services it waits for before starting (like `depends_on`
 in docker-compose.yml), whether it has actuators, uses the database, and runs in a single
-pod (the chart does not cluster config-server, Eureka and admin-server).
+pod (the chart does not cluster config-server, Eureka and admin-server). The components of
+Spring Cloud are only deployed in the spring-cloud mode.
 */}}
 {{- define "petclinic.components" -}}
-configServer: { port: 8888, waitFor: [], actuator: false, singleton: true }
-discoveryServer: { port: 8761, waitFor: [configServer], singleton: true }
+configServer: { port: 8888, waitFor: [], actuator: false, singleton: true, springCloud: true }
+discoveryServer: { port: 8761, waitFor: [configServer], singleton: true, springCloud: true }
 customersService: { port: 8081, database: true }
 visitsService: { port: 8082, database: true }
 vetsService: { port: 8083, database: true }
@@ -34,10 +35,16 @@ apiGateway: { port: 8080 }
 adminServer: { port: 9090, singleton: true }
 {{- end -}}
 
+{{/* "true" in the kubernetes-native mode, without config-server and discovery-server. */}}
+{{- define "petclinic.native" -}}
+{{- if eq .Values.mode "kubernetes-native" -}}true{{- end -}}
+{{- end -}}
+
 {{/*
 Settings of a service: "defaults" overridden by "services.<key>", then the components
 above, in YAML. A single pod for the singletons, and for the services of the database
-without MySQL: each pod would have its own HSQLDB database.
+without MySQL: each pod would have its own HSQLDB database. In the kubernetes-native mode,
+config-server and discovery-server are disabled, and the others wait for neither.
 Usage: include "petclinic.service" (dict "root" $ "key" "vetsService") | fromYaml
 */}}
 {{- define "petclinic.service" -}}
@@ -45,11 +52,15 @@ Usage: include "petclinic.service" (dict "root" $ "key" "vetsService") | fromYam
 {{- $_ := mustMergeOverwrite $service (deepCopy (default dict (index .root.Values.services .key))) -}}
 {{- /* set, not merge: a merge does not overwrite with false or [] */ -}}
 {{- $c := index (include "petclinic.components" . | fromYaml) .key -}}
+{{- $native := include "petclinic.native" .root -}}
 {{- $_ = set $service "port" $c.port -}}
-{{- $_ = set $service "waitFor" (ternary $c.waitFor (list "configServer" "discoveryServer") (hasKey $c "waitFor")) -}}
+{{- $_ = set $service "waitFor" (ternary $c.waitFor (ternary (list) (list "configServer" "discoveryServer") (eq $native "true")) (hasKey $c "waitFor")) -}}
 {{- $_ = set $service "actuator" (ternary $c.actuator true (hasKey $c "actuator")) -}}
 {{- $_ = set $service "database" (default false $c.database) -}}
 {{- $_ = set $service "singleton" (default false $c.singleton) -}}
+{{- if and $native $c.springCloud -}}
+{{- $_ = set $service "enabled" false -}}
+{{- end -}}
 {{- if or $service.singleton (and $service.database (not .root.Values.mysql.enabled)) -}}
 {{- $_ = set $service "replicas" 1 -}}
 {{- end -}}

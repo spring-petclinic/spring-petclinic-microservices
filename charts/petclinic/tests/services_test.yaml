@@ -4,39 +4,34 @@ templates:
   - templates/services-svc.yaml
   - templates/services-metrics-svc.yaml
 tests:
-  - it: deploys the services of docker-compose.yml, without genai-service
+  - it: deploys the services of docker-compose.yml, without config-server, discovery-server and genai-service
     templates: [templates/services-deployment.yaml, templates/services-svc.yaml]
     asserts:
-      - hasDocuments: { count: 7 }
-  - it: uses the latest image, like docker-compose.yml, and the docker profile
+      - hasDocuments: { count: 5 }
+      - notEqual: { path: metadata.name, value: config-server }
+      - notEqual: { path: metadata.name, value: discovery-server }
+  - it: uses the latest image, like docker-compose.yml, and the kubernetes profile
     template: templates/services-deployment.yaml
     documentSelector: { path: metadata.name, value: vets-service }
     asserts:
       - equal: { path: "spec.template.spec.containers[0].image", value: "docker.io/springcommunity/spring-petclinic-vets-service:latest" }
       - notExists: { path: "spec.template.spec.containers[0].imagePullPolicy" }
+      - contains: { path: "spec.template.spec.containers[0].env", content: { name: SPRING_PROFILES_ACTIVE, value: kubernetes } }
       - contains: { path: "spec.template.spec.containers[0].env", content: { name: MANAGEMENT_TRACING_EXPORT_ENABLED, value: "false" } }
   - it: pins the images
     template: templates/services-deployment.yaml
     set:
-      image.tag: 4.1.2
+      image.tag: 4.2.0
       image.pullPolicy: IfNotPresent
     documentSelector: { path: metadata.name, value: api-gateway }
     asserts:
-      - equal: { path: "spec.template.spec.containers[0].image", value: "docker.io/springcommunity/spring-petclinic-api-gateway:4.1.2" }
+      - equal: { path: "spec.template.spec.containers[0].image", value: "docker.io/springcommunity/spring-petclinic-api-gateway:4.2.0" }
       - equal: { path: "spec.template.spec.containers[0].imagePullPolicy", value: IfNotPresent }
-      - equal: { path: "spec.template.spec.initContainers[0].image", value: "docker.io/springcommunity/spring-petclinic-api-gateway:4.1.2" }
-      - contains: { path: "spec.template.spec.containers[0].env", content: { name: SPRING_PROFILES_ACTIVE, value: docker } }
-  - it: waits for nothing before config-server
-    template: templates/services-deployment.yaml
-    documentSelector: { path: metadata.name, value: config-server }
-    asserts:
-      - notExists: { path: spec.template.spec.initContainers }
-  - it: waits for config-server and discovery-server before the gateway
+  - it: waits for nothing before the gateway
     template: templates/services-deployment.yaml
     documentSelector: { path: metadata.name, value: api-gateway }
     asserts:
-      - equal: { path: "spec.template.spec.initContainers[0].name", value: wait-for-config-server }
-      - equal: { path: "spec.template.spec.initContainers[1].name", value: wait-for-discovery-server }
+      - notExists: { path: spec.template.spec.initContainers }
   - it: overrides a default for one service only
     template: templates/services-deployment.yaml
     set:
@@ -52,7 +47,14 @@ tests:
     set:
       services.adminServer.enabled: false
     asserts:
-      - hasDocuments: { count: 6 }
+      - hasDocuments: { count: 4 }
+  - it: never deploys config-server and discovery-server, even enabled
+    template: templates/services-deployment.yaml
+    set:
+      services.configServer.enabled: true
+      services.discoveryServer.enabled: true
+    asserts:
+      - hasDocuments: { count: 5 }
   - it: keeps the actuators out of the Services of the traffic
     template: templates/services-svc.yaml
     asserts:
@@ -67,18 +69,10 @@ tests:
       - equal: { path: spec.clusterIP, value: None }
       - equal: { path: spec.ports, value: [{ name: management, port: 9999, targetPort: management }] }
       - isSubset: { path: spec.selector, content: { app.kubernetes.io/component: api-gateway } }
-  - it: has no metrics Service without actuators
+  - it: has a metrics Service for each service with actuators
     template: templates/services-metrics-svc.yaml
     asserts:
-      - hasDocuments: { count: 6 }
-      - notEqual: { path: metadata.name, value: config-server-metrics }
-  - it: pins the configuration repository
-    template: templates/services-deployment.yaml
-    set:
-      configRepository.label: abc
-    documentSelector: { path: metadata.name, value: config-server }
-    asserts:
-      - contains: { path: "spec.template.spec.containers[0].env", content: { name: SPRING_CLOUD_CONFIG_SERVER_GIT_DEFAULT_LABEL, value: abc } }
+      - hasDocuments: { count: 5 }
   - it: runs one pod of the services of the database with HSQLDB
     template: templates/services-deployment.yaml
     set:
@@ -98,18 +92,14 @@ tests:
     documentSelector: { path: metadata.name, value: vets-service }
     asserts:
       - equal: { path: spec.replicas, value: 2 }
-  - it: always runs one pod of the singletons
+  - it: always runs one pod of admin-server
     template: templates/services-deployment.yaml
     set:
       defaults.replicas: 3
-      services.discoveryServer.replicas: 2
+      services.adminServer.replicas: 2
+    documentSelector: { path: metadata.name, value: admin-server }
     asserts:
       - equal: { path: spec.replicas, value: 1 }
-        documentSelector: { path: metadata.name, value: discovery-server }
-      - equal: { path: spec.replicas, value: 1 }
-        documentSelector: { path: metadata.name, value: config-server }
-      - equal: { path: spec.replicas, value: 1 }
-        documentSelector: { path: metadata.name, value: admin-server }
   - it: refuses a setting set by the images
     template: templates/services-deployment.yaml
     set:
@@ -122,12 +112,12 @@ tests:
       services.vetsService.replica: 2
     asserts:
       - failedTemplate: {}
-  - it: refuses to wait for a disabled service
+  - it: refuses an unknown mode
     template: templates/services-deployment.yaml
     set:
-      services.discoveryServer.enabled: false
+      mode: kubernetes
     asserts:
-      - failedTemplate: { errorPattern: "would wait forever for discoveryServer" }
+      - failedTemplate: {}
   - it: labels the resources with the application and the component
     asserts:
       - isSubset:
@@ -164,15 +154,7 @@ tests:
       managementPort: 8888
     asserts:
       - notFailedTemplate: {}
-  - it: makes config-server ready only when it serves the configuration
-    template: templates/services-deployment.yaml
-    documentSelector: { path: metadata.name, value: config-server }
-    asserts:
-      - equal: { path: "spec.template.spec.containers[0].readinessProbe.httpGet", value: { path: /application/default, port: http } }
-      - exists: { path: "spec.template.spec.containers[0].livenessProbe.tcpSocket" }
-      - exists: { path: "spec.template.spec.containers[0].startupProbe.tcpSocket" }
-      - contains: { path: "spec.template.spec.containers[0].env", content: { name: SPRING_CLOUD_CONFIG_SERVER_GIT_REFRESH_RATE, value: "60" } }
-  - it: keeps the readiness of the actuators for the other services
+  - it: makes the services ready with their actuators
     template: templates/services-deployment.yaml
     documentSelector: { path: metadata.name, value: vets-service }
     asserts:

@@ -36,6 +36,12 @@
     "global": {
       "type": "object"
     },
+    "mode": {
+      "enum": [
+        "kubernetes-native",
+        "spring-cloud"
+      ]
+    },
     "image": {
       "type": "object",
       "additionalProperties": false,

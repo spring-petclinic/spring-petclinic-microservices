@@ -6,8 +6,10 @@
 {{- if $service.enabled }}
 {{- $image := printf "%s/%s%s:%s" $.Values.image.registry $.Values.image.repositoryPrefix $name $.Values.image.tag }}
 {{- $mysql := and $.Values.mysql.enabled $service.database }}
-{{- /* docker sets the addresses of config-server and discovery-server */}}
-{{- $profiles := "docker" }}
+{{- $native := include "petclinic.native" $ }}
+{{- /* kubernetes imports the ConfigMaps of the chart, docker sets the addresses of
+config-server and discovery-server */}}
+{{- $profiles := ternary "kubernetes" "docker" (eq $native "true") }}
 {{- if $mysql }}
 {{- $profiles = printf "%s,mysql" $profiles }}
 {{- end }}
@@ -33,6 +35,10 @@ spec:
     metadata:
       labels:
         {{- include "petclinic.labels" $ctx | nindent 8 }}
+      {{- if $native }}
+      annotations:
+        checksum/config: {{ include "petclinic.config.checksum" (dict "root" $ "key" $key) }}
+      {{- end }}
     spec:
       automountServiceAccountToken: false
       # Their variables could be taken for Spring properties
@@ -109,10 +115,18 @@ spec:
               value: {{ $.Values.managementPort | quote }}
             {{- end }}
             {{- if not $.Values.zipkin.enabled }}
-            # The docker profile of the configuration repository sends the traces to
-            # tracing-server: without it, they are not exported.
+            # Without Zipkin, the traces are not exported: they would be sent to
+            # localhost:9411, or to tracing-server by the docker profile of the
+            # configuration repository.
             - name: MANAGEMENT_TRACING_EXPORT_ENABLED
               value: "false"
+            {{- end }}
+            {{- if and $native (ne $key "adminServer") }}
+            # Address registered in admin-server, which then shows each pod
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
             {{- end }}
             {{- if eq $key "configServer" }}
             # Fetches the repository at most once a minute, instead of at each request,
@@ -212,8 +226,23 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            {{- if $native }}
+            - name: config
+              mountPath: /config
+              readOnly: true
+            {{- end }}
       volumes:
         - name: tmp
           emptyDir: {}
+        {{- if $native }}
+        # /config/application.yml and /config/<name>.yml
+        - name: config
+          projected:
+            sources:
+              - configMap:
+                  name: petclinic-config
+              - configMap:
+                  name: {{ $name }}-config
+        {{- end }}
 {{- end }}
 {{- end }}
