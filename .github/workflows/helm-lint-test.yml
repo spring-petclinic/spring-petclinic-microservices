@@ -5,6 +5,8 @@ on:
     paths:
       - charts/**
       - docker/grafana/**
+      - docker/prometheus/**
+      - docker-compose.yml
       - .github/workflows/helm-lint-test.yml
 
 permissions:
@@ -36,6 +38,74 @@ jobs:
           diff docker/grafana/dashboards/grafana-petclinic-dashboard.json charts/petclinic/files/grafana/grafana-petclinic-dashboard.json
           diff docker/grafana/provisioning/dashboards/all.yml charts/petclinic/files/grafana/dashboards.yml
           diff docker/grafana/provisioning/datasources/all.yml charts/petclinic/files/grafana/datasources.yml
+      - name: Third-party image versions aligned with Docker Compose
+        # Uses PyYAML from the chart-testing-action virtualenv.
+        run: |
+          python3 - <<'EOF'
+          import sys
+          import yaml
+
+          def dockerfile_image(path: str) -> str:
+              with open(path, encoding="utf-8") as f:
+                  for line in f:
+                      stripped = line.strip()
+                      if not stripped or stripped.startswith("#"):
+                          continue
+                      parts = stripped.split()
+                      if parts[0].upper() == "FROM":
+                          for token in parts[1:]:
+                              if not token.startswith("--"):
+                                  return token
+              raise SystemExit(f"ERROR: No FROM instruction found in {path}")
+
+          def normalize(image: str) -> str:
+              return image.removeprefix("docker.io/")
+
+          with open("charts/petclinic/values.yaml", encoding="utf-8") as f:
+              values = yaml.safe_load(f)
+
+          with open("docker-compose.yml", encoding="utf-8") as f:
+              compose = yaml.safe_load(f)
+
+          checks = [
+              (
+                  "Prometheus",
+                  "docker/prometheus/Dockerfile",
+                  dockerfile_image("docker/prometheus/Dockerfile"),
+                  "charts/petclinic/values.yaml (prometheus.image)",
+                  values["prometheus"]["image"],
+              ),
+              (
+                  "Grafana",
+                  "docker/grafana/Dockerfile",
+                  dockerfile_image("docker/grafana/Dockerfile"),
+                  "charts/petclinic/values.yaml (grafana.image)",
+                  values["grafana"]["image"],
+              ),
+              (
+                  "Zipkin",
+                  "docker-compose.yml (services.tracing-server.image)",
+                  compose["services"]["tracing-server"]["image"],
+                  "charts/petclinic/values.yaml (zipkin.image)",
+                  values["zipkin"]["image"],
+              ),
+          ]
+
+          errors = []
+          for name, docker_src, docker_img, helm_src, helm_img in checks:
+              if normalize(docker_img) != normalize(helm_img):
+                  errors.append(
+                      f"{name} image mismatch:\n"
+                      f"  {docker_src}: {docker_img}\n"
+                      f"  {helm_src}: {helm_img}"
+                  )
+              else:
+                  print(f"OK {name}: {normalize(docker_img)}")
+
+          if errors:
+              print("\n".join(errors), file=sys.stderr)
+              sys.exit(1)
+          EOF
       - name: Unit tests
         # Not the helmunittest/helm-unittest image: its user (UID 1000) cannot write
         # tests/__snapshot__ in the workspace of the runner (UID 1001).

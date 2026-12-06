@@ -116,7 +116,7 @@ services:
      - 8080:8080
 
   tracing-server:
-    image: openzipkin/zipkin
+    image: openzipkin/zipkin:3.6.1
     container_name: tracing-server
     deploy:
       resources:
