@@ -1,24 +1,31 @@
-## Description
+## Ticket
 
-<!-- Please describe your change clearly. If it fixes a bug, link the issue. -->
+<!-- Link the Jira ticket. Open the PR against main in your fork. -->
 
-Fixes # (issue)
+## What
 
-## Type of change
+<!-- What does this PR deliver? -->
 
-- [ ] Bug fix
-- [ ] New feature
-- [ ] Documentation update
-- [ ] Dependency upgrade
+## Why
 
-## Checklist
+<!-- Why does the ticket need this change? -->
 
-- [ ] I have read the [CONTRIBUTING](../CONTRIBUTING.md) guide
-- [ ] **This is NOT coursework, a student assignment, or homework** — I understand that forks of this repo are widely used in courses and that student PRs will be closed without review
-- [ ] My change targets the `main` branch of **spring-petclinic/spring-petclinic-microservices**, not my own fork
-- [ ] I have tested this change locally
-- [ ] Existing tests pass (`./mvnw test`)
+## Changes summary
 
-> ⚠️ **Are you a student?**  
-> If you forked this repo for a course or bootcamp, your changes belong in **your own fork**, not here.  
-> PRs that are part of a course assignment will be labelled `invalid` and closed immediately.
+<!-- Summarize the changes. For PC-1, explain what you adapted from your original setup and why. -->
+
+## How tested
+
+<!-- Give the commands or manual steps, observed results, and any checks still pending. -->
+
+## Docs
+
+<!-- Link updated documentation or explain why the change needs none. -->
+
+## What AI generated
+
+<!-- Identify the code, tests, or documentation AI produced. Write “None” if applicable. -->
+
+## What I checked myself
+
+<!-- Describe what you personally ran, inspected, or reproduced and what you observed. -->
