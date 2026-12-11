@@ -16,6 +16,7 @@
 package org.springframework.samples.petclinic.visits.model;
 
 import java.util.Collection;
+import java.util.Date;
 import java.util.List;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -35,4 +36,10 @@ public interface VisitRepository extends JpaRepository<Visit, Integer> {
     List<Visit> findByPetId(int petId);
 
     List<Visit> findByPetIdIn(Collection<Integer> petIds);
+
+    List<Visit> findByPetIdAndDateBetween(int petId, Date from, Date to);
+
+    List<Visit> findByPetIdAndDateGreaterThanEqual(int petId, Date from);
+
+    List<Visit> findByPetIdAndDateLessThanEqual(int petId, Date to);
 }
