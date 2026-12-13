@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.context.ApplicationContext;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.context.WebApplicationContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -34,6 +35,13 @@ class GenAIServiceApplicationTests {
 	void contextLoadsWithSeparateManagementPort() {
 		assertThat(context).isInstanceOf(WebApplicationContext.class);
 		assertThat(managementPort).isPositive().isNotEqualTo(serverPort);
+	}
+
+	@Test
+	void exposesLoadBalancedRestClientAndKeepsBootRestClientBuilder() {
+		assertThat(context.getBean("loadBalancedRestClient")).isInstanceOf(RestClient.class);
+		// Boot's auto-configured builder must stay the only one, so unqualified injection points still work
+		assertThat(context.getBean(RestClient.Builder.class)).isNotNull();
 	}
 
 }
