@@ -1,13 +1,11 @@
 package org.springframework.samples.petclinic.genai;
 
-import java.net.URI;
 import java.util.List;
 
-import org.jetbrains.annotations.NotNull;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.VectorStore;
-import org.springframework.cloud.client.discovery.DiscoveryClient;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.samples.petclinic.genai.dto.OwnerDetails;
 import org.springframework.samples.petclinic.genai.dto.PetDetails;
@@ -27,22 +25,22 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class AIDataProvider {
 
+    private static final String CUSTOMERS_SERVICE_URL = "http://customers-service";
+
 	private final VectorStore vectorStore;
 
     private final RestClient restClient;
 
-    private final DiscoveryClient discoveryClient;
-
-	public AIDataProvider(VectorStore vectorStore, DiscoveryClient discoveryClient) {
-        this.restClient = RestClient.builder().build();
+	public AIDataProvider(VectorStore vectorStore,
+            @Qualifier("loadBalancedRestClient") RestClient restClient) {
         this.vectorStore = vectorStore;
-        this.discoveryClient = discoveryClient;
+        this.restClient = restClient;
     }
 
 	public List<OwnerDetails> getAllOwners() {
         return restClient
             .get()
-            .uri(getCustomerServiceUri() + "/owners")
+            .uri(CUSTOMERS_SERVICE_URL + "/owners")
             .retrieve()
             .body(new ParameterizedTypeReference<>() {
             });
@@ -70,7 +68,7 @@ public class AIDataProvider {
 	public PetDetails addPetToOwner(int ownerId, PetRequest petRequest) {
         return restClient
             .post()
-            .uri(getCustomerServiceUri()  + "/owners/" + ownerId + "/pets")
+            .uri(CUSTOMERS_SERVICE_URL + "/owners/{ownerId}/pets", ownerId)
             .body(petRequest)
             .retrieve()
             .body(PetDetails.class);
@@ -79,15 +77,10 @@ public class AIDataProvider {
 	public OwnerDetails addOwnerToPetclinic(OwnerRequest ownerRequest) {
        return restClient
             .post()
-            .uri(getCustomerServiceUri() + "/owners")
+            .uri(CUSTOMERS_SERVICE_URL + "/owners")
             .body(ownerRequest)
             .retrieve()
             .body(OwnerDetails.class);
 	}
-
-    @NotNull
-    private URI getCustomerServiceUri() {
-        return discoveryClient.getInstances("customers-service").get(0).getUri();
-    }
 
 }

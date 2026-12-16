@@ -8,6 +8,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.document.DocumentReader;
 import org.springframework.ai.reader.JsonReader;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.event.ApplicationStartedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.ParameterizedTypeReference;
@@ -16,7 +17,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
 import org.springframework.samples.petclinic.genai.dto.Vet;
 import org.springframework.stereotype.Component;
-import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.client.RestClient;
 import tools.jackson.core.JacksonException;
 
 import java.io.File;
@@ -39,10 +40,11 @@ public class VectorStoreController {
 	private final Logger logger = LoggerFactory.getLogger(VectorStoreController.class);
 
 	private final VectorStore vectorStore;
-    private final WebClient webClient;
+    private final RestClient restClient;
 
-    public VectorStoreController(VectorStore vectorStore, WebClient.Builder webClientBuilder) {
-		this.webClient = webClientBuilder.build();
+    public VectorStoreController(VectorStore vectorStore,
+            @Qualifier("loadBalancedRestClient") RestClient restClient) {
+		this.restClient = restClient;
 		this.vectorStore = vectorStore;
 	}
 
@@ -64,12 +66,11 @@ public class VectorStoreController {
 		// Warning - this can be costly in terms of credits used with the AI provider.
 		// Fetches all Vet entites and creates a document per vet
         String vetsHostname = "http://vets-service/";
-        List<Vet> vets = webClient
+        List<Vet> vets = restClient
 	            .get()
 	            .uri(vetsHostname + "vets")
 	            .retrieve()
-	            .bodyToMono(new ParameterizedTypeReference<List<Vet>>() {})
-	            .block();
+	            .body(new ParameterizedTypeReference<List<Vet>>() {});
 
 
 		Resource vetsAsJson = convertListToJsonResource(vets);
