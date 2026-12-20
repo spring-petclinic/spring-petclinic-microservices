@@ -25,7 +25,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cache.CacheManager;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -49,7 +48,6 @@ class VetRepositoryCacheTest {
     }
 
     @Test
-    @Transactional
     void shouldCacheVetRepositoryFindAllResults() {
         List<Vet> firstResult = vetRepository.findAll();
         Vet firstVet = firstResult.stream()
@@ -58,14 +56,19 @@ class VetRepositoryCacheTest {
             .orElseThrow();
         String originalLastName = firstVet.getLastName();
 
-        jdbcTemplate.update("update vets set last_name = ? where id = ?", "CacheMiss", firstVet.getId());
+        try {
+            jdbcTemplate.update("update vets set last_name = ? where id = ?", "CacheMiss", firstVet.getId());
 
-        List<Vet> secondResult = vetRepository.findAll();
+            List<Vet> secondResult = vetRepository.findAll();
 
-        assertThat(secondResult)
-            .filteredOn(vet -> vet.getId().equals(firstVet.getId()))
-            .singleElement()
-            .extracting(Vet::getLastName)
-            .isEqualTo(originalLastName);
+            assertThat(secondResult)
+                .filteredOn(vet -> vet.getId().equals(firstVet.getId()))
+                .singleElement()
+                .extracting(Vet::getLastName)
+                .isEqualTo(originalLastName);
+        }
+        finally {
+            jdbcTemplate.update("update vets set last_name = ? where id = ?", originalLastName, firstVet.getId());
+        }
     }
 }
