@@ -1,8 +1,6 @@
 spring:
   application:
     name: genai-service
-  profiles:
-    active: production
   config:
     import: optional:classpath:/creds.yaml
   boot:

@@ -17,14 +17,12 @@ package org.springframework.samples.petclinic.vets.system;
 
 import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Profile;
 
 /**
- * Cache could be disable in unit test.
+ * Enables caching for the vets service.
  * @author Maciej Szarlinski
  */
 @Configuration
 @EnableCaching
-@Profile("production")
 class CacheConfig {
 }
