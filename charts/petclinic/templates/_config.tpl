@@ -102,12 +102,6 @@ server:
     mime-types: application/json,text/css,application/javascript
     min-response-size: 2048
   {{- end }}
-{{- if eq .key "vetsService" }}
-vets:
-  cache:
-    ttl: 60
-    heap-size: 100
-{{- end }}
 {{- if or $targets (has .key (list "apiGateway" "adminServer")) }}
 spring:
   {{- if eq .key "apiGateway" }}

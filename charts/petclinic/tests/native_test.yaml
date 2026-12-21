@@ -50,7 +50,7 @@ tests:
     asserts:
       - matchRegex: { path: 'data["application.yml"]', pattern: "client:\\n\\s+enabled: false" }
       - notMatchRegex: { path: 'data["application.yml"]', pattern: "admin-server" }
-  - it: sets the port and the cache of vets-service
+  - it: sets the port of vets-service
     template: templates/services-configmap.yaml
     documentSelector: { path: metadata.name, value: vets-service-config }
     asserts:
@@ -59,10 +59,6 @@ tests:
           value: |
             server:
               port: 8083
-            vets:
-              cache:
-                ttl: 60
-                heap-size: 100
   - it: lets the gateway find the enabled services through their Kubernetes Service
     template: templates/services-configmap.yaml
     documentSelector: { path: metadata.name, value: api-gateway-config }
