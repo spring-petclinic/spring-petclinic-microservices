@@ -57,6 +57,7 @@ class PetResourceTest {
             .andExpect(content().contentType("application/json"))
             .andExpect(jsonPath("$.id").value(2))
             .andExpect(jsonPath("$.name").value("Basil"))
+            .andExpect(jsonPath("$.birthDate").value("2024-02-29"))
             .andExpect(jsonPath("$.type.id").value(6));
     }
 
@@ -111,6 +112,7 @@ class PetResourceTest {
         verify(petRepository).save(pet);
         assertThat(pet.getId()).isEqualTo(2);
         assertThat(pet.getName()).isEqualTo("Updated");
+        assertThat(pet.getBirthDate()).isEqualTo(LocalDate.of(2020, 1, 1));
     }
 
     @Test
@@ -142,6 +144,7 @@ class PetResourceTest {
                     """))
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.name").value("New pet"))
+            .andExpect(jsonPath("$.birthDate").value("2020-01-01"))
             .andExpect(jsonPath("$.type.id").value(6));
     }
 
@@ -153,6 +156,7 @@ class PetResourceTest {
         Pet pet = new Pet();
 
         pet.setName("Basil");
+        pet.setBirthDate(LocalDate.of(2024, 2, 29));
         pet.setId(2);
 
         PetType petType = new PetType();

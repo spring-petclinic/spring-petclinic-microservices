@@ -15,18 +15,16 @@
  */
 package org.springframework.samples.petclinic.customers.web;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
 import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.PastOrPresent;
 
-import java.util.Date;
+import java.time.LocalDate;
 
 /**
  * @author mszarlinski@bravurasolutions.com on 2016-12-05.
  */
 record PetRequest(
-                  @JsonFormat(pattern = "yyyy-MM-dd")
-                  @PastOrPresent Date birthDate,
+                  @PastOrPresent LocalDate birthDate,
                   @Size(min = 1)
                   String name,
                   int typeId
