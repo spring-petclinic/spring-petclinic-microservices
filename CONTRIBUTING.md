@@ -31,6 +31,7 @@ If you forked this repo as part of a course, bootcamp, or homework assignment:
 2. Fork the repository and create a branch: `git checkout -b bugfix/my-bug-fix`
 3. Make your changes and add tests if applicable.
 4. Run the test suite: `./mvnw test`
+   - If you change frontend scripts under `spring-petclinic-api-gateway/src/main/resources/static/scripts/`, also run the JS utility tests (Node 22.12+ / 24): `node --test spring-petclinic-api-gateway/src/test/js/*.test.mjs`. Note that `node:test` is intentionally scoped to pure JS utilities (no `package.json` or bundler); full Vue 3 UI/DOM tests should use Playwright or a dedicated frontend toolchain.
 5. Open a Pull Request using the provided template and fill it out completely.
 
 ## Reporting a bug

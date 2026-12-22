@@ -1,0 +1,34 @@
+# Lightweight Node.js test workflow for pure frontend JS utilities (no package.json / npm dependencies).
+# Intentionally scoped to pure JS utility modules via node:test; full Vue 3 UI/DOM tests should use
+# Playwright or a dedicated frontend toolchain instead.
+
+name: Frontend JS tests
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'spring-petclinic-api-gateway/src/main/resources/static/scripts/**'
+      - 'spring-petclinic-api-gateway/src/test/js/**'
+      - '.github/workflows/js-tests.yml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'spring-petclinic-api-gateway/src/main/resources/static/scripts/**'
+      - 'spring-petclinic-api-gateway/src/test/js/**'
+      - '.github/workflows/js-tests.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # Node >= 22.12 is required for automatic ESM syntax detection on .js files without a package.json.
+          node-version: '24'
+      - name: Run JS tests
+        run: node --test spring-petclinic-api-gateway/src/test/js/*.test.mjs
