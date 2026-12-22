@@ -1,6 +1,8 @@
 package org.springframework.samples.petclinic.genai;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.openai.OpenAiChatModel;
+import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -52,6 +54,16 @@ class GenAIServiceApplicationTests {
 		// and it must not be load-balanced
 		assertThat(interceptorsOf(context.getBean(RestClient.Builder.class)))
 			.doesNotHaveAnyElementsOfTypes(DeferringLoadBalancerInterceptor.class);
+	}
+
+	@Test
+	void configuresSupportedOpenAiChatModelOptions() {
+		OpenAiChatModel chatModel = context.getBean(OpenAiChatModel.class);
+		OpenAiChatOptions options = (OpenAiChatOptions) chatModel.getDefaultOptions();
+
+		assertThat(options.getModel()).isEqualTo("gpt-6-luna");
+		assertThat(options.getReasoningEffort()).isEqualTo("none");
+		assertThat(options.getTemperature()).isNull();
 	}
 
 	private static List<ClientHttpRequestInterceptor> interceptorsOf(RestClient.Builder builder) {
