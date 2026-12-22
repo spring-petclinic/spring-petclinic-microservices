@@ -15,11 +15,10 @@
  */
 package org.springframework.samples.petclinic.customers.web;
 
-import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.samples.petclinic.customers.model.Pet;
 import org.springframework.samples.petclinic.customers.model.PetType;
 
-import java.util.Date;
+import java.time.LocalDate;
 
 /**
  * @author mszarlinski@bravurasolutions.com on 2016-12-05.
@@ -33,8 +32,7 @@ record PetDetails(
 
     String owner,
 
-    @DateTimeFormat(pattern = "yyyy-MM-dd")
-    Date birthDate,
+    LocalDate birthDate,
 
     PetType type
 ) {
