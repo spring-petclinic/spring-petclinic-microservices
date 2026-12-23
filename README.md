@@ -217,10 +217,7 @@ In order to start the microservice, perform the following steps:
 1. Decide which provider you want to use. The `spring-ai-starter-model-openai` dependency supports both **OpenAI** (default) and **Azure OpenAI / Microsoft Foundry**.
 2. Create an OpenAI API key or an Azure OpenAI resource in your Azure Portal.
    Refer to the [OpenAI's quickstart](https://platform.openai.com/docs/quickstart) or [Azure's documentation](https://learn.microsoft.com/en-us/azure/ai-services/openai/) for further information on how to obtain these.
-   If you don't have your own OpenAI API key, don't worry!
-   You can temporarily use the `demo` key, which OpenAI provides free of charge for demonstration purposes.
-   This `demo` key has a quota, is limited to the `gpt-4o-mini` model, and is intended solely for demonstration use.
-   With your own OpenAI account, you can test the `gpt-4o` model by modifying the `model` (or `microsoft-deployment-name` for Azure OpenAI) property of the `application.yml` file.
+   By default, the service is configured to use the `gpt-6-luna` model, which you can change by modifying the `model` (or `microsoft-deployment-name` for Azure OpenAI) property of the `application.yml` file.
 3. Export your API key (and endpoint for Azure OpenAI) as environment variables:
     * either OpenAI:
     ```bash

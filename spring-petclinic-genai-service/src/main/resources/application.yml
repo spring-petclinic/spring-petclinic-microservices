@@ -14,14 +14,14 @@ spring:
       client:
         enabled: true
     openai:
-      api-key: ${OPENAI_API_KEY:demo}
+      api-key: ${OPENAI_API_KEY:not-set}
       # Uncomment the following properties when using Azure OpenAI / Microsoft Foundry:
       # base-url: ${AZURE_OPENAI_ENDPOINT}
       # microsoft-foundry: true
       chat:
-        temperature: 0.7
-        model: gpt-4o-mini
-        # microsoft-deployment-name: gpt-4o
+        model: gpt-6-luna
+        reasoning-effort: none
+        # microsoft-deployment-name: gpt-6-luna
 
 
 logging:
