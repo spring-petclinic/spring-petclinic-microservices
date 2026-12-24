@@ -59,7 +59,7 @@ class PetResource {
         @PathVariable("ownerId") @Min(1) int ownerId) {
 
         Owner owner = ownerRepository.findById(ownerId)
-            .orElseThrow(() -> new ResourceNotFoundException("Owner " + ownerId + " not found"));
+            .orElseThrow(() -> notFound("Owner", ownerId));
 
         PetType petType = findPetTypeById(petRequest.typeId());
         final Pet pet = new Pet();
@@ -96,12 +96,16 @@ class PetResource {
 
     private PetType findPetTypeById(int typeId) {
         return petRepository.findPetTypeById(typeId)
-            .orElseThrow(() -> new ResourceNotFoundException("Pet type " + typeId + " not found"));
+            .orElseThrow(() -> notFound("Pet type", typeId));
     }
 
     private Pet findPetById(int petId) {
         return petRepository.findById(petId)
-            .orElseThrow(() -> new ResourceNotFoundException("Pet " + petId + " not found"));
+            .orElseThrow(() -> notFound("Pet", petId));
+    }
+
+    private static ResourceNotFoundException notFound(String resource, int id) {
+        return new ResourceNotFoundException(resource + " " + id + " not found");
     }
 
 }
