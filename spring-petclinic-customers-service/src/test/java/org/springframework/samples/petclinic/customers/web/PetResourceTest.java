@@ -148,6 +148,43 @@ class PetResourceTest {
             .andExpect(jsonPath("$.type.id").value(6));
     }
 
+    @Test
+    void shouldRejectUpdateWithUnknownPetTypeWithoutChangingPet() throws Exception {
+        Pet pet = setupPet();
+        given(petRepository.findById(2)).willReturn(Optional.of(pet));
+        given(petRepository.findPetTypeById(999)).willReturn(Optional.empty());
+
+        mvc.perform(put("/owners/2/pets/2")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"name": "Updated", "typeId": 999, "birthDate": "2020-01-01"}
+                    """))
+            .andExpect(status().isNotFound());
+
+        verify(petRepository, never()).save(any(Pet.class));
+        assertThat(pet.getName()).isEqualTo("Basil");
+        assertThat(pet.getBirthDate()).isEqualTo(LocalDate.of(2024, 2, 29));
+        assertThat(pet.getType().getId()).isEqualTo(6);
+    }
+
+    @Test
+    void shouldRejectCreationWithUnknownPetTypeWithoutAddingPet() throws Exception {
+        Owner owner = setupPet().getOwner();
+        given(ownerRepository.findById(2)).willReturn(Optional.of(owner));
+        given(petRepository.findPetTypeById(999)).willReturn(Optional.empty());
+
+        mvc.perform(post("/owners/2/pets")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"name": "New pet", "typeId": 999, "birthDate": "2020-01-01"}
+                    """))
+            .andExpect(status().isNotFound());
+
+        verify(petRepository, never()).save(any(Pet.class));
+        assertThat(owner.getPets()).hasSize(1);
+    }
+
+
     private Pet setupPet() {
         Owner owner = new Owner();
         owner.setFirstName("George");
