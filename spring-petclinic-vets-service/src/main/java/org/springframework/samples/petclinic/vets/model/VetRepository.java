@@ -15,6 +15,9 @@
  */
 package org.springframework.samples.petclinic.vets.model;
 
+import java.util.List;
+
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 /**
@@ -28,4 +31,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
  * @author Maciej Szarlinski
  */
 public interface VetRepository extends JpaRepository<Vet, Integer> {
+
+    @Override
+    @Cacheable("vets")
+    List<Vet> findAll();
 }
