@@ -1,6 +1,9 @@
 package org.springframework.samples.petclinic.genai;
 
 import org.springframework.ai.embedding.EmbeddingModel;
+import org.springframework.ai.session.DefaultSessionService;
+import org.springframework.ai.session.InMemorySessionRepository;
+import org.springframework.ai.session.SessionService;
 import org.springframework.ai.vectorstore.SimpleVectorStore;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.cloud.client.loadbalancer.DeferringLoadBalancerInterceptor;
@@ -20,6 +23,17 @@ public class AIBeanConfiguration {
 	VectorStore vectorStore(EmbeddingModel embeddingModel) {
 		return SimpleVectorStore.builder(embeddingModel).build();
 	}
+
+    /**
+     * Keeps the chatbot conversations in memory: they are lost on restart and are not
+     * shared between several instances of the service.
+     */
+    @Bean
+    SessionService sessionService() {
+        return DefaultSessionService.builder()
+            .sessionRepository(InMemorySessionRepository.builder().build())
+            .build();
+    }
 
     /**
      * {@link RestClient} used to call the other Petclinic services through the load
