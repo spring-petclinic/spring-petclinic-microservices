@@ -61,9 +61,10 @@ class PetResource {
         Owner owner = ownerRepository.findById(ownerId)
             .orElseThrow(() -> new ResourceNotFoundException("Owner " + ownerId + " not found"));
 
+        PetType petType = findPetTypeById(petRequest.typeId());
         final Pet pet = new Pet();
         owner.addPet(pet);
-        return save(pet, petRequest);
+        return save(pet, petRequest, petType);
     }
 
     @PutMapping("/owners/*/pets/{petId}")
@@ -71,16 +72,16 @@ class PetResource {
     public void processUpdateForm(@Valid @RequestBody PetRequest petRequest,
                                   @PathVariable("petId") @Min(1) int petId) {
         Pet pet = findPetById(petId);
-        save(pet, petRequest);
+        PetType petType = findPetTypeById(petRequest.typeId());
+        save(pet, petRequest, petType);
     }
 
-    private Pet save(final Pet pet, final PetRequest petRequest) {
+    private Pet save(final Pet pet, final PetRequest petRequest, final PetType petType) {
 
         pet.setName(petRequest.name());
         pet.setBirthDate(petRequest.birthDate());
 
-        petRepository.findPetTypeById(petRequest.typeId())
-            .ifPresent(pet::setType);
+        pet.setType(petType);
 
         log.info("Saving pet {}", pet);
         return petRepository.save(pet);
@@ -92,6 +93,11 @@ class PetResource {
         return new PetDetails(pet);
     }
 
+
+    private PetType findPetTypeById(int typeId) {
+        return petRepository.findPetTypeById(typeId)
+            .orElseThrow(() -> new ResourceNotFoundException("Pet type " + typeId + " not found"));
+    }
 
     private Pet findPetById(int petId) {
         return petRepository.findById(petId)
