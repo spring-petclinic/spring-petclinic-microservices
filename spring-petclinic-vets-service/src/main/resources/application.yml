@@ -7,8 +7,9 @@ spring:
         enabled: false
   cache:
     cache-names: vets
-  profiles:
-    active: production
+    caffeine:
+      spec: expireAfterWrite=60s,maximumSize=100
+
 ---
 spring:
   config:
