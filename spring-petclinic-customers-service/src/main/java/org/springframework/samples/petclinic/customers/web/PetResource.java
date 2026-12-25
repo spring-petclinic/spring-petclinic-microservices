@@ -18,10 +18,14 @@ package org.springframework.samples.petclinic.customers.web;
 import io.micrometer.core.annotation.Timed;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
-import org.springframework.samples.petclinic.customers.model.*;
+import org.springframework.samples.petclinic.customers.application.PetRequest;
+import org.springframework.samples.petclinic.customers.application.RegisterPet;
+import org.springframework.samples.petclinic.customers.application.ResourceNotFoundException;
+import org.springframework.samples.petclinic.customers.application.UpdatePet;
+import org.springframework.samples.petclinic.customers.model.Pet;
+import org.springframework.samples.petclinic.customers.model.PetRepository;
+import org.springframework.samples.petclinic.customers.model.PetType;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -37,14 +41,14 @@ import java.util.List;
 @Timed("petclinic.pet")
 class PetResource {
 
-    private static final Logger log = LoggerFactory.getLogger(PetResource.class);
-
     private final PetRepository petRepository;
-    private final OwnerRepository ownerRepository;
+    private final RegisterPet registerPet;
+    private final UpdatePet updatePet;
 
-    PetResource(PetRepository petRepository, OwnerRepository ownerRepository) {
+    PetResource(PetRepository petRepository, RegisterPet registerPet, UpdatePet updatePet) {
         this.petRepository = petRepository;
-        this.ownerRepository = ownerRepository;
+        this.registerPet = registerPet;
+        this.updatePet = updatePet;
     }
 
     @GetMapping("/petTypes")
@@ -58,54 +62,20 @@ class PetResource {
         @RequestBody @Valid PetRequest petRequest,
         @PathVariable("ownerId") @Min(1) int ownerId) {
 
-        Owner owner = ownerRepository.findById(ownerId)
-            .orElseThrow(() -> notFound("Owner", ownerId));
-
-        PetType petType = findPetTypeById(petRequest.typeId());
-        final Pet pet = new Pet();
-        owner.addPet(pet);
-        return save(pet, petRequest, petType);
+        return registerPet.execute(ownerId, petRequest);
     }
 
     @PutMapping("/owners/*/pets/{petId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void processUpdateForm(@Valid @RequestBody PetRequest petRequest,
                                   @PathVariable("petId") @Min(1) int petId) {
-        Pet pet = findPetById(petId);
-        PetType petType = findPetTypeById(petRequest.typeId());
-        save(pet, petRequest, petType);
-    }
-
-    private Pet save(final Pet pet, final PetRequest petRequest, final PetType petType) {
-
-        pet.setName(petRequest.name());
-        pet.setBirthDate(petRequest.birthDate());
-
-        pet.setType(petType);
-
-        log.info("Saving pet {}", pet);
-        return petRepository.save(pet);
+        updatePet.execute(petId, petRequest);
     }
 
     @GetMapping("owners/*/pets/{petId}")
     public PetDetails findPet(@PathVariable("petId") int petId) {
-        Pet pet = findPetById(petId);
+        Pet pet = petRepository.findById(petId)
+            .orElseThrow(() -> new ResourceNotFoundException("Pet", petId));
         return new PetDetails(pet);
     }
-
-
-    private PetType findPetTypeById(int typeId) {
-        return petRepository.findPetTypeById(typeId)
-            .orElseThrow(() -> notFound("Pet type", typeId));
-    }
-
-    private Pet findPetById(int petId) {
-        return petRepository.findById(petId)
-            .orElseThrow(() -> notFound("Pet", petId));
-    }
-
-    private static ResourceNotFoundException notFound(String resource, int id) {
-        return new ResourceNotFoundException(resource + " " + id + " not found");
-    }
-
 }

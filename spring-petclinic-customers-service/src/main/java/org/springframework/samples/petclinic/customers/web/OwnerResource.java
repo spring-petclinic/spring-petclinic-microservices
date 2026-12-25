@@ -18,10 +18,10 @@ package org.springframework.samples.petclinic.customers.web;
 import io.micrometer.core.annotation.Timed;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
-import org.springframework.samples.petclinic.customers.web.mapper.OwnerEntityMapper;
+import org.springframework.samples.petclinic.customers.application.OwnerRequest;
+import org.springframework.samples.petclinic.customers.application.UpdateOwner;
+import org.springframework.samples.petclinic.customers.application.mapper.OwnerEntityMapper;
 import org.springframework.samples.petclinic.customers.model.Owner;
 import org.springframework.samples.petclinic.customers.model.OwnerRepository;
 import org.springframework.web.bind.annotation.*;
@@ -41,14 +41,14 @@ import java.util.Optional;
 @Timed("petclinic.owner")
 class OwnerResource {
 
-    private static final Logger log = LoggerFactory.getLogger(OwnerResource.class);
-
     private final OwnerRepository ownerRepository;
     private final OwnerEntityMapper ownerEntityMapper;
+    private final UpdateOwner updateOwner;
 
-    OwnerResource(OwnerRepository ownerRepository, OwnerEntityMapper ownerEntityMapper) {
+    OwnerResource(OwnerRepository ownerRepository, OwnerEntityMapper ownerEntityMapper, UpdateOwner updateOwner) {
         this.ownerRepository = ownerRepository;
         this.ownerEntityMapper = ownerEntityMapper;
+        this.updateOwner = updateOwner;
     }
 
     /**
@@ -83,10 +83,6 @@ class OwnerResource {
     @PutMapping(value = "/{ownerId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void updateOwner(@PathVariable("ownerId") @Min(1) int ownerId, @Valid @RequestBody OwnerRequest ownerRequest) {
-        final Owner ownerModel = ownerRepository.findById(ownerId).orElseThrow(() -> new ResourceNotFoundException("Owner " + ownerId + " not found"));
-
-        ownerEntityMapper.map(ownerModel, ownerRequest);
-        log.info("Saving owner {}", ownerModel);
-        ownerRepository.save(ownerModel);
+        updateOwner.execute(ownerId, ownerRequest);
     }
 }

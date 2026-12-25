@@ -13,21 +13,26 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package org.springframework.samples.petclinic.customers.web;
+package org.springframework.samples.petclinic.customers.application;
 
-import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.PastOrPresent;
+import jakarta.validation.constraints.Size;
+import org.springframework.samples.petclinic.customers.model.Pet;
+import org.springframework.samples.petclinic.customers.model.PetType;
 
 import java.time.LocalDate;
 
 /**
  * @author mszarlinski@bravurasolutions.com on 2016-12-05.
  */
-record PetRequest(
-                  @PastOrPresent LocalDate birthDate,
-                  @Size(min = 1)
-                  String name,
-                  int typeId
+public record PetRequest(
+    @PastOrPresent LocalDate birthDate,
+    @Size(min = 1) String name,
+    int typeId
 ) {
-
+    void applyTo(Pet pet, PetType type) {
+        pet.setName(name);
+        pet.setBirthDate(birthDate);
+        pet.setType(type);
+    }
 }

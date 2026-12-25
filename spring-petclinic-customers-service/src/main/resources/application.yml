@@ -1,6 +1,8 @@
 spring:
   application:
     name: customers-service
+  jpa:
+    open-in-view: false
   boot:
     admin:
       client:
