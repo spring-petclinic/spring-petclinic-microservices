@@ -17,8 +17,6 @@ package org.springframework.samples.petclinic.customers.application;
 
 import jakarta.validation.constraints.PastOrPresent;
 import jakarta.validation.constraints.Size;
-import org.springframework.samples.petclinic.customers.model.Pet;
-import org.springframework.samples.petclinic.customers.model.PetType;
 
 import java.time.LocalDate;
 
@@ -30,9 +28,4 @@ public record PetRequest(
     @Size(min = 1) String name,
     int typeId
 ) {
-    void applyTo(Pet pet, PetType type) {
-        pet.setName(name);
-        pet.setBirthDate(birthDate);
-        pet.setType(type);
-    }
 }
