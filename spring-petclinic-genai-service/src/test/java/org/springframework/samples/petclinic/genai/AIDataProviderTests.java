@@ -4,17 +4,23 @@ import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.samples.petclinic.genai.dto.OwnerDetails;
 import org.springframework.samples.petclinic.genai.dto.PetDetails;
 import org.springframework.samples.petclinic.genai.dto.PetRequest;
+import org.springframework.samples.petclinic.genai.dto.Vet;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
+import tools.jackson.databind.SerializationFeature;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
@@ -35,7 +41,7 @@ class AIDataProviderTests {
     void setUp() {
         RestClient.Builder builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
-        aiDataProvider = new AIDataProvider(mock(VectorStore.class), builder.build());
+        aiDataProvider = new AIDataProvider(mock(VectorStore.class), builder.build(), JsonMapper.shared());
     }
 
     @Test
@@ -85,6 +91,20 @@ class AIDataProviderTests {
 
         assertThat(owner.id()).isEqualTo(11);
         server.verify();
+    }
+
+    @Test
+    void getVetsSearchesWithTheInjectedJsonMapper() {
+        VectorStore vectorStore = mock(VectorStore.class);
+        JsonMapper indenting = JsonMapper.builder().enable(SerializationFeature.INDENT_OUTPUT).build();
+        AIDataProvider provider = new AIDataProvider(vectorStore, RestClient.builder().build(), indenting);
+        Vet vet = new Vet(null, "Helen", "Leary", null);
+
+        provider.getVets(vet);
+
+        ArgumentCaptor<SearchRequest> request = ArgumentCaptor.forClass(SearchRequest.class);
+        verify(vectorStore).similaritySearch(request.capture());
+        assertThat(request.getValue().getQuery()).isEqualTo(indenting.writeValueAsString(vet));
     }
 
 }
