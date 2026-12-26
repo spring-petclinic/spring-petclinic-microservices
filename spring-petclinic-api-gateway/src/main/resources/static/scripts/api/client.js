@@ -88,11 +88,12 @@ export async function request(url, options = {}) {
     return payload;
 }
 
-export function jsonRequest(method, body) {
+export function jsonRequest(method, body, headers = {}) {
     return {
         method,
         headers: {
-            'Content-Type': 'application/json'
+            'Content-Type': 'application/json',
+            ...headers
         },
         body: JSON.stringify(body)
     };

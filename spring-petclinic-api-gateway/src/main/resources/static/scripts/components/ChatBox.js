@@ -4,6 +4,7 @@ import { marked } from 'marked';
 
 import { jsonRequest, request } from '../api/client.js';
 import { clearError, reportError } from '../state/errors.js';
+import { chatSessionId } from '../utils/chatSession.js';
 
 function renderMarkdown(content) {
     return DOMPurify.sanitize(marked.parse(content));
@@ -44,7 +45,9 @@ export const ChatBox = {
 
             const errorContext = clearError();
             try {
-                const answer = await request('/api/genai/chatclient', jsonRequest('POST', query));
+                const answer = await request('/api/genai/chatclient', jsonRequest('POST', query, {
+                    'X-Session-Id': chatSessionId()
+                }));
                 messages.value.push({
                     author: 'bot',
                     content: answer
