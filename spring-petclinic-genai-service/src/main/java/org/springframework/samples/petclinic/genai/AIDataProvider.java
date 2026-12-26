@@ -14,7 +14,7 @@ import org.springframework.samples.petclinic.genai.dto.Vet;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import tools.jackson.core.JacksonException;
-import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Functions that are invoked by the LLM will use this bean to query the system of record
@@ -31,10 +31,13 @@ public class AIDataProvider {
 
     private final RestClient restClient;
 
+    private final JsonMapper jsonMapper;
+
 	public AIDataProvider(VectorStore vectorStore,
-            @Qualifier("loadBalancedRestClient") RestClient restClient) {
+            @Qualifier("loadBalancedRestClient") RestClient restClient, JsonMapper jsonMapper) {
         this.vectorStore = vectorStore;
         this.restClient = restClient;
+        this.jsonMapper = jsonMapper;
     }
 
 	public List<OwnerDetails> getAllOwners() {
@@ -47,8 +50,7 @@ public class AIDataProvider {
 	}
 
     public List<String> getVets(Vet vetRequest) throws JacksonException {
-		ObjectMapper objectMapper = new ObjectMapper();
-		String vetAsJson = objectMapper.writeValueAsString(vetRequest);
+		String vetAsJson = jsonMapper.writeValueAsString(vetRequest);
 
         int topK = 20;
         if (vetRequest == null) {

@@ -2,7 +2,7 @@ package org.springframework.samples.petclinic.genai;
 
 import org.springframework.ai.vectorstore.SimpleVectorStore;
 import org.springframework.ai.vectorstore.VectorStore;
-import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.document.Document;
@@ -42,10 +42,13 @@ public class VectorStoreController {
 	private final VectorStore vectorStore;
     private final RestClient restClient;
 
+    private final JsonMapper jsonMapper;
+
     public VectorStoreController(VectorStore vectorStore,
-            @Qualifier("loadBalancedRestClient") RestClient restClient) {
+            @Qualifier("loadBalancedRestClient") RestClient restClient, JsonMapper jsonMapper) {
 		this.restClient = restClient;
 		this.vectorStore = vectorStore;
+		this.jsonMapper = jsonMapper;
 	}
 
 	@EventListener
@@ -92,16 +95,8 @@ public class VectorStoreController {
 	}
 
 	public Resource convertListToJsonResource(List<Vet> vets) {
-		ObjectMapper objectMapper = new ObjectMapper();
 		try {
-			// Convert List<Vet> to JSON string
-			String json = objectMapper.writeValueAsString(vets);
-
-			// Convert JSON string to byte array
-			byte[] jsonBytes = json.getBytes();
-
-			// Create a ByteArrayResource from the byte array
-			return new ByteArrayResource(jsonBytes);
+			return new ByteArrayResource(jsonMapper.writeValueAsBytes(vets));
 		}
 		catch (JacksonException e) {
             logger.error("Error processing JSON in the convertListToJsonResource function", e);
