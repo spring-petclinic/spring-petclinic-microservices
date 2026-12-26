@@ -22,6 +22,7 @@ import org.springframework.beans.support.MutableSortDefinition;
 import org.springframework.beans.support.PropertyComparator;
 import org.springframework.core.style.ToStringCreator;
 
+import java.time.LocalDate;
 import java.util.*;
 
 /**
@@ -77,6 +78,12 @@ public class Owner {
         final List<Pet> sortedPets = new ArrayList<>(getPetsInternal());
         PropertyComparator.sort(sortedPets, new MutableSortDefinition("name", true, true));
         return Collections.unmodifiableList(sortedPets);
+    }
+
+    public Pet registerPet(String name, LocalDate birthDate, PetType type) {
+        Pet pet = new Pet(name, birthDate, type);
+        addPet(pet);
+        return pet;
     }
 
     public void addPet(Pet pet) {

@@ -7,6 +7,7 @@ spring:
       schema-locations: classpath*:db/hsqldb/schema.sql
       data-locations: classpath*:db/hsqldb/data.sql
   jpa:
+    open-in-view: false
     hibernate:
       ddl-auto: none
 

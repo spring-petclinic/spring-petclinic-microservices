@@ -1,4 +1,4 @@
-package org.springframework.samples.petclinic.customers.web;
+package org.springframework.samples.petclinic.customers.application;
 
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;

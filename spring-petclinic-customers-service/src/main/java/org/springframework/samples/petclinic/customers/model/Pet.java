@@ -53,6 +53,19 @@ public class Pet {
     @JsonIgnore
     private Owner owner;
 
+    public Pet() {
+    }
+
+    Pet(String name, LocalDate birthDate, PetType type) {
+        updateDetails(name, birthDate, type);
+    }
+
+    public void updateDetails(String name, LocalDate birthDate, PetType type) {
+        this.name = name;
+        this.birthDate = birthDate;
+        this.type = type;
+    }
+
     @Override
     public String toString() {
         return new ToStringCreator(this)

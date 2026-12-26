@@ -1,7 +1,7 @@
-package org.springframework.samples.petclinic.customers.web.mapper;
+package org.springframework.samples.petclinic.customers.application.mapper;
 
+import org.springframework.samples.petclinic.customers.application.OwnerRequest;
 import org.springframework.samples.petclinic.customers.model.Owner;
-import org.springframework.samples.petclinic.customers.web.OwnerRequest;
 import org.springframework.stereotype.Component;
 
 @Component
